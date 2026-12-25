@@ -10,7 +10,7 @@ The native Qt console runs in Hyprland. The Earth rotates using locally stored c
 
 ## Try the interface on Linux
 
-[Download the x86-64 preview](https://github.com/aridlin/aridlin-recovery/releases/download/v0.3.1-preview.1/Aridlin-Preview-Linux-x86_64.tar.gz), extract it and run `./Aridlin-Preview`. Explore the desktop, copy files, save reports and try account changes and rollback. Sample drives and accounts reset on exit. No USB stick or administrator access is needed. A [smaller Python version and checksums](https://github.com/aridlin/aridlin-recovery/releases/tag/v0.3.1-preview.1) are also available.
+[Download the x86-64 preview](https://github.com/aridlin/aridlin-recovery/releases/download/v0.4.0-preview.1/Aridlin-Preview-Linux-x86_64.tar.gz), extract it and run `./Aridlin-Preview`. Explore the desktop, copy files, save reports and try account changes and rollback. Sample drives and accounts reset on exit. No USB stick or administrator access is needed. A [smaller Python version and checksums](https://github.com/aridlin/aridlin-recovery/releases/tag/v0.4.0-preview.1) are also available.
 
 Use **↑/↓** or **Home/End** to select a tool, **Enter** or **Space** to open it and **Esc** or **Alt+Left** to return. **Tab** and **Shift+Tab** move between controls. See the [preview guide](preview/) for file and terminal shortcuts.
 
@@ -43,7 +43,7 @@ Choose the USB stick in the one-time boot menu. The image supports x64 UEFI and 
 | 2 | Files & imaging | Opens Aridlin Files, GNOME Disks or GParted to copy data, image a drive or review partitions. |
 | 3 | Hardware | Lists devices, opens GSmartControl and verifies the compressed Linux system image. |
 | 4 | Network & SSH | Configures networking and accepts a trusted public key for the unprivileged live Linux account. |
-| 5 | Windows tools | Opens the tools or reports volume and shows the steps to follow in Windows. |
+| 5 | Windows tools | Deploys portable apps, reviews offline accounts and opens the tools or reports volume. |
 
 **Shell** opens a tiled Ghostty window with Zsh. Use Ctrl+Alt+T in the console or Files, or Super+Return in Hyprland. Super+arrows changes focus and Super+J changes the split. From a file pane, **Shell here** starts in its directory. The border responds to the text cursor. Foot and XTerm are fallback terminals for displays that cannot start Ghostty. See the [shell profile](shell/) and [offline Neovim plugins and keys](editor/).
 
@@ -118,6 +118,34 @@ If a drive appears to be failing, image it to a healthy drive before repeated ch
 SSH starts disabled on each live boot. Compare the displayed host fingerprint before connecting as `relay`. **SSH ON / DISABLE** in the console header revokes the key and closes relay sessions, even during a disk check. If the console cannot verify shutdown, use **Retry SSH stop** or restart. Rebooting discards the grant. This access never carries over into Windows.
 
 Press **Esc** to return to the console. In Hyprland, **Super+E** opens Files, **Super+C** closes the active utility and **Alt+Shift** switches between Polish and US keyboard layouts. The [Rookfall and Kalwer launchers](docs/desktop-with-addons.png) appear when the [local add-ons](BUILD.md#optional-local-programs) are present.
+
+## Deploy portable apps from Linux
+
+Choose **Windows tools → Offline apps** with Windows fully shut down,
+hibernation disabled and the unlocked x64 Windows volume unmounted.
+Select a volume and apps, then **Review changes**. The helper checks the
+vendor archives on the recovery image against [pinned SHA-256 values](live/appcatalog.py),
+validates the target and reports estimated allocation and free space.
+**Copy apps** verifies the packages again, writes new folders and checks the
+files before publishing each folder. No network connection is needed.
+
+| App | Linux recovery action | Windows launch |
+| --- | --- | --- |
+| VLC | Portable ZIP, including codecs and plugins | `VLC/vlc.exe` |
+| Notepad++ | Portable ZIP with local configuration | `Notepad++/notepad++.exe` |
+| SumatraPDF | Single portable executable | `SumatraPDF/SumatraPDF-3.6.1-64.exe` |
+| Everything | Portable ZIP, no indexing service installed | `Everything/everything.exe` may request elevation for NTFS indexing |
+| 7-Zip | Windows setup required for the packaged shell integration | Use `Install.exe` in Windows |
+| Firefox | Windows setup required for the packaged browser registration | Use `Install.exe` in Windows |
+
+After shutdown remove the USB, start Windows and open **Aridlin Apps** at
+the root of the chosen volume. Launch the listed executable. Portable copies
+have no system-wide registration, automatic startup or installer step.
+Existing folders block deployment. To undo, remove only the newly added
+app folders, saving any personal settings or files in them first. If an
+app fails, check the per-app results before retrying. Completed copies stay
+in place. A power interruption can leave a partial `.arid-*` staging folder.
+Use a disposable test installation first.
 
 ## Back in Windows
 

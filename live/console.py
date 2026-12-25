@@ -151,6 +151,7 @@ class Console(Workspace):
             self.jobs.remove(p);p.deleteLater()
         p.finished.connect(finished);p.start(args[0],list(args[1:]))
     def rescan(self):
+        apps=self.vol.property('appsOnly')
         accounts=self.vol.property('accountsOnly')
         ntfs=self.vol.property('ntfsOnly')
         self.vol.clear()
@@ -159,13 +160,29 @@ class Console(Workspace):
         items=json.loads(output('lsblk','-Jlp','-o','PATH,TYPE,FSTYPE,LABEL,SIZE,PKNAME,MOUNTPOINTS,UUID,PARTUUID,DISK-SEQ') or '{}')
         for d in items.get('blockdevices',[]):
             if d['path']==boot or d['pkname']==boot or d['type'] not in ['disk','part','crypt','lvm']:continue
-            if (accounts or ntfs) and (d['fstype']!='ntfs' or any(d['mountpoints'])):continue
+            if (accounts or ntfs or apps) and (d['fstype']!='ntfs' or any(d['mountpoints'])):continue
             if d['fstype'] not in ('ntfs','ext2','ext3','ext4','vfat','exfat','btrfs','xfs'):continue
             self.vol.addItem('    '.join([d['path'],d['label'] or 'Untitled',d['fstype'].upper(),d['size']])+('   MOUNTED' if any(d['mountpoints']) else ''),d)
+        if apps:return
         if ntfs:return self.ntfsHint()
         if accounts:
             return self.accountHint()
         self.explain()
+    def reviewApps(self,chosen):
+        from appview import confirm
+        item=self.accountVolume()
+        if not item or not chosen:return
+        request=dict(uuid=item['uuid'],apps=[app.name for app in chosen])
+        def reviewed(text):
+            try:plan=json.loads(text.splitlines()[-1])
+            except (ValueError,IndexError):return self.notify('Could not read the app review.')
+            self.notify('USB packages verified. Review the selected portable copies.')
+            if confirm(self,item,chosen,plan):
+                request['required']=plan['required']
+                self.task(['pkexec',helper,'apps-copy',item['path']],'Portable copies',data=json.dumps(request).encode())
+        self.task(['pkexec',helper,'apps-review',item['path']],'Checking packages and Windows volume',
+                  reviewed,json.dumps(request).encode())
+
     def prepareWindows(self):
         from ntfs_ui import FollowupSheet
         dev=self.accountVolume()

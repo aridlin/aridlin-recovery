@@ -49,6 +49,13 @@ for path in required:
         assert hashlib.file_digest(proc.stdout,'sha256').hexdigest()==digest(d/'iso'/path),path
         assert proc.wait()==0
     print(path,'verified')
+from app_packages import APPS
+for app in APPS:
+    if app.url:
+        with sp.Popen(['bsdtar','-xOf',iso,'Offline/'+app.archive],stdout=sp.PIPE) as proc:
+            assert hashlib.file_digest(proc.stdout,'sha256').hexdigest()==app.sha256
+            assert proc.wait()==0
+        print(app.archive,'verified')
 root=d/'root'
 for required_config in ['usr/share/ghostty/shell-integration/zsh/.zshenv',
                         'usr/share/zsh/plugins/zsh-syntax-highlighting/.version',

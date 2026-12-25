@@ -9,9 +9,6 @@ ln -sfn /usr/lib/systemd/system/NetworkManager-dispatcher.service "$r/etc/system
 depmod -b "$r" "$k"
 mkdir -p "$d/iso/boot/limine" "$d/iso/EFI/BOOT" "$r"/{etc/{systemd/system,udev/rules.d,tmpfiles.d},home/{live,relay}}
 cp "$r/usr/lib/modules/$k/vmlinuz" "$d/iso/boot/vmlinuz"
-cp /usr/share/limine/{limine-uefi-cd.bin,limine-bios-cd.bin,limine-bios.sys} "$d/iso/boot/limine/"
-cp /usr/share/limine/BOOTX64.EFI "$d/iso/EFI/BOOT/"
-cp /usr/share/doc/limine/COPYING "$d/iso/boot/limine/LICENSE"
 awk '{print $NF,$3}' "$d/targets" | sed -E 's|^.+/||' > "$d/iso/packages.txt"
 if [[ -f "$r/usr/share/zsh-theme-powerlevel10k/powerlevel10k.zsh-theme" ]]; then pacman -Q zsh-theme-powerlevel10k >> "$d/iso/packages.txt"; fi
 cd "$r"

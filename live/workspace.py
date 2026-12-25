@@ -325,12 +325,16 @@ class Workspace(Frame):
         box=self.page('Hardware')
         rail(box,('DRIVE HEALTH',self.driveHealth,'disk'),('VERIFY LIVE IMAGE',self.verify,'verify'),('REFRESH',self.inventory,'reload'))
         self.inventory()
+    def offlineApps(self):
+        from appview import picker
+        picker(self)
     def windows(self):
         box=self.page('Windows tools')
         if self.hasRecovery():
             box.addWidget(Key('RESTART INTO WINDOWS RECOVERY',self.restartRecovery,'win'))
         note(box,'In Windows, open Recovery.exe on ARIDTOOLS with administrator approval.')
         rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'),('NTFS TOOLS',lambda:self.nested(self.ntfs,self.windows,'NTFS TOOLS'),'disk'),('OFFLINE ACCOUNTS',lambda:self.nested(self.accounts,self.windows,'OFFLINE ACCOUNTS'),'win'))
+        box.addWidget(Key('OFFLINE APPS',lambda:self.nested(self.offlineApps,self.windows,'OFFLINE APPS'),'copy'))
         self.instructions(
             'INPUT & DISPLAY   /   HID.BAT\n'
             'In Windows Recovery, choose Troubleshoot, then Command Prompt under Advanced options. '

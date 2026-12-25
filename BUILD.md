@@ -1,6 +1,6 @@
 # Build an Aridlin Recovery USB image
 
-Start from an x86-64 Arch Linux or CachyOS machine. The build downloads signed Arch packages and six Windows installers. It works as a regular user without mounting the host's disks or installing a bootloader on them.
+Start from an x86-64 Arch Linux or CachyOS machine. The build downloads signed Arch packages and six Windows installers plus four portable ZIPs. It works as a regular user without mounting the host's disks or installing a bootloader on them.
 
 ## Build dependencies
 
@@ -37,7 +37,7 @@ The build runs the following stages.
 1. Compile Recovery.exe and Install.exe. Download the original Windows installers, check their pinned [WinGet records](windows/apps/packages.json), and embed their hashes in the installer picker.
 2. Resolve the [Linux packages](tools/packages) against a separate package database. Verify SHA-256 digests and package signatures before extraction.
 3. Fetch the pinned [Neovim plugin trees](editor/plugins.lock), stage runtime files and licenses, then build the compressed root filesystem and early boot environment. The desktop configuration comes from [overlay](overlay) and the custom Qt application lives in [live](live).
-4. Build a Limine hybrid ISO. Append ARIDTOOLS and ARIDLOG on MiB boundaries while preserving the MBR boot code and the EFI partition.
+4. Fetch and check the four x64 vendor ZIPs from [the offline catalog](live/appcatalog.py), then include them under `Offline/` on the ISO filesystem. The live helper verifies them again before copying files. Build a Limine hybrid ISO. Append ARIDTOOLS and ARIDLOG on MiB boundaries while preserving the MBR boot code and the EFI partition.
 5. Check the partition layout and compare files read back from the finished image with their staged copies. Write the SHA-256 file after verification.
 
 ## Private Windows Recovery USB

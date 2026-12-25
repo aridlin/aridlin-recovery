@@ -6,6 +6,7 @@ This is a desktop simulation. All devices, files, users, connections and operati
 
 - Use ↑ and ↓, Home and End, then Enter or Space. The number keys 1–5 open sections. Tab and Shift+Tab move between controls. Esc or Alt+Left goes back one level.
 - In Drive check, save a report for Studio, then open Windows tools → Open reports to read it. Compare the Windows and Studio drive checks.
+- In Windows tools → Offline apps, select portable packages, review space and simulate a copy. Browse Windows / Aridlin Apps in Files. The preview creates sample entries in memory only.
 - Open Offline accounts and use a card's Actions button or select with the arrow keys and press Enter. Try changing the sample account, checking Session audit, and rolling back.
 - In Files, use F6 to switch panes and Shift+F10 to open the context menu. Copy a folder from Windows to Archive. Ctrl+L edits the path. Ctrl+Alt+T opens the terminal.
 - In Network & SSH, try connecting Wi-Fi, then turn sharing on and off from the header.

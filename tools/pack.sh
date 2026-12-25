@@ -2,11 +2,16 @@
 set -euo pipefail
 d=$(realpath "$1")
 iso="$d/iso"
+python3 tools/app_packages.py "$d"
+# Always stage matching Limine files and BIOS installer, even on a repack.
+cp /usr/share/limine/{limine-uefi-cd.bin,limine-bios-cd.bin,limine-bios.sys} "$d/iso/boot/limine/"
+cp /usr/share/limine/BOOTX64.EFI "$d/iso/EFI/BOOT/"
+cp /usr/share/doc/limine/COPYING "$d/iso/boot/limine/LICENSE"
 o="$d/ram/overlay"
 if [[ -e "$o" ]]; then mv "$o" "$d/overlay-$(date +%s%N)"; fi
 mkdir -p "$o/opt/arid/art" "$o/usr/share/fonts/TTF"
 mkdir -p "$o/opt/arid/offline"
-cp offline/{registry,groups,integrity,inspection,audit,account_plan,group_plan,backup,backup_space,transaction,operations,write_session}.py "$o/opt/arid/offline/"
+cp offline/{registry,groups,integrity,inspection,audit,account_plan,group_plan,backup,backup_space,apps,transaction,operations,write_session}.py "$o/opt/arid/offline/"
 cp -r overlay/. "$o/"
 cp live/*.py live/press.lua live/globe.bin windows/Prepare-NTFS.bat "$o/opt/arid/"
 if [[ -d "$d/gamelinux" ]]; then mkdir -p "$iso/Rookfall"; cp -r "$d/gamelinux/." "$iso/Rookfall/"; fi

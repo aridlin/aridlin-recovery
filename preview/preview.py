@@ -122,8 +122,33 @@ class Preview(Workspace):
     def rescan(self):
         self.vol.clear()
         for d in DRIVES:
-            if (self.vol.property('accountsOnly') or self.vol.property('ntfsOnly')) and d['fstype']!='ntfs':continue
+            if (self.vol.property('accountsOnly') or self.vol.property('ntfsOnly') or self.vol.property('appsOnly')) and d['fstype']!='ntfs':continue
             self.vol.addItem('    '.join([d['path'],d['label'],d['fstype'].upper(),d['size']]),dict(d,mountpoints=[]))
+
+    def reviewApps(self,chosen):
+        from appview import confirm
+        from session import VOLUMES
+        item=self.accountVolume()
+        if not item or not chosen:return
+        if item['dirty']:return self.notify('Volume is dirty. Check it in Windows first.')
+        name=item['label']
+        folder=ROOT/name/'Aridlin Apps'
+        if any(folder/app.name in self.session.nodes for app in chosen):
+            return self.notify('An app folder already exists. Existing files are never replaced.')
+        sizes={app.name:app.size+65536 for app in chosen}
+        plan=dict(sizes=sizes,required=sum(sizes.values()),free=VOLUMES[name][3]*2**30)
+        if not confirm(self,item,chosen,plan,preview=True):return
+        results=[]
+        def copy(index):
+            app=chosen[index]
+            def completed():
+                path=folder/app.name/app.exe
+                self.session.put(path,'Preview only   /   '+app.name+' '+app.version)
+                results.append(f'{app.name}   /   Simulated portable copy   /   {path}')
+                if index+1<len(chosen):copy(index+1)
+                else:self.notify('\n'.join(results))
+            self.animate(f'{index+1}/{len(chosen)}   /   Copying '+app.name,completed)
+        copy(0)
 
     def accountHint(self):
         super().accountHint()

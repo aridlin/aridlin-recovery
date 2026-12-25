@@ -105,6 +105,28 @@ def run():
         key('Escape')
         assert w.navKeys[-1].hasFocus()
 
+        key('5')
+        for _ in range(5):key('Tab')
+        assert app.focusWidget().text()=='OFFLINE APPS'
+        key('Return')
+        assert w.pageTitle.text()=='OFFLINE APPS'
+        assert len(w.appChoices)==6
+        assert {a.name for a,b in w.appChoices.items() if not b.isEnabled()}=={'Firefox','7-Zip'}
+        picked=[a for a in w.appChoices if a.name in ('Notepad++','SumatraPDF')]
+        for a in picked:w.appChoices[a].setChecked(True)
+        with patch('appview.confirm',return_value=False):
+            w.reviewApps(picked)
+            assert volume/'Windows/Aridlin Apps' not in w.session.nodes
+        with patch('appview.confirm',return_value=True):
+            w.reviewApps(picked)
+            for _ in picked:
+                for _ in range(25):w.advance()
+            assert not w.busy
+            for a in picked:assert volume/'Windows/Aridlin Apps'/a.name/a.exe in w.session.nodes
+            w.reviewApps(picked)
+            assert 'already exists' in w.readout.toPlainText()
+        key('Escape')
+        key('Escape')
         key('1')
         check_focus('CHECK VOLUME','OPEN READ ONLY')
         w.vol.setCurrentIndex(1)

@@ -34,8 +34,16 @@ def backup_location(path, target_device, run, *, private=False):
     return path
 
 
+def account_target(root):
+    sam = root / 'Windows/System32/config/SAM'
+    if not sam.is_file() or root not in sam.resolve().parents:
+        raise ValueError('No Windows account database was found on this volume.')
+    Hive(sam)  # Reject a hive needing transaction-log replay.
+    return sam
+
+
 @contextmanager
-def writable_windows(item, run):
+def writable_windows(item, run, validate=account_target):
     if item.get('fstype') != 'ntfs' or not item.get('uuid'):
         raise ValueError('Select an unlocked NTFS Windows volume with a UUID.')
     dev = item['path']
@@ -47,10 +55,7 @@ def writable_windows(item, run):
         with inspection.inspect_volume(item, 'write-preflight', run) as root:
             if inspection.sleep_state(root) != 'No hibernation file found':
                 raise ValueError('Hibernation state is not known to be safe. Fully shut down Windows with hibernation disabled.')
-            sam = root / 'Windows/System32/config/SAM'
-            if not sam.is_file() or root not in sam.resolve().parents:
-                raise ValueError('No Windows account database was found on this volume.')
-            Hive(sam)  # Reject a hive needing transaction-log replay.
+            validate(root)
         run('ntfs-3g.probe', '--readwrite', dev)
         directory = tempfile.mkdtemp(prefix='arid-write-', dir='/run')
         try:
@@ -61,11 +66,7 @@ def writable_windows(item, run):
                 root = Path(directory)
                 if inspection.sleep_state(root) != 'No hibernation file found':
                     raise ValueError('Hibernation state changed; operation refused.')
-                sam = root / 'Windows/System32/config/SAM'
-                if not sam.is_file() or root not in sam.resolve().parents:
-                    raise ValueError('No Windows account database was found.')
-                Hive(sam)
-                yield sam
+                yield validate(root)
                 os.sync()
             finally:
                 run('umount', directory)

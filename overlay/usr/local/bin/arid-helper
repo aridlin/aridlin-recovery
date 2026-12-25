@@ -280,6 +280,10 @@ def main(args):
             sys.path.insert(0,'/opt/arid')
             from ntfs_repair import dispatch
             dispatch(args[0],dev,volume,run,sys.stdin.buffer)
+        case ['apps-review' | 'apps-copy',dev]:
+            sys.path.insert(0,'/opt/arid')
+            from offline.apps import dispatch
+            dispatch(args[0],volume(dev),sys.stdin.buffer,run)
         case ['accounts-audit']:
             sys.path.insert(0,'/opt/arid')
             from offline.inspection import LOG
