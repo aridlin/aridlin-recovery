@@ -21,7 +21,8 @@ def run():
     from session import ROOT as volume
     from PyQt6.QtWidgets import QApplication,QComboBox,QStyle,QStyleOptionHeader
     from PyQt6.QtTest import QTest
-    from PyQt6.QtCore import Qt,QProcess,QTimer
+    from PyQt6.QtCore import Qt,QPoint,QProcess,QTimer
+    from instruments import Key,dark,leaf
     from shell import Terminal
 
     def key(name,modifier=Qt.KeyboardModifier.NoModifier):
@@ -35,6 +36,28 @@ def run():
         for _ in range(25):
             if w.busy:w.advance()
         assert not w.busy
+
+    def fill(button):
+        # Sample the painted background away from the icon, text and pattern.
+        image=button.grab().toImage()
+        inset=round(7*image.devicePixelRatio())
+        return image.pixelColor(inset,inset).name()
+
+    def check_focus(title,neighbor):
+        primary=next(b for b in w.control.findChildren(Key) if b.text()==title)
+        QTest.mouseMove(w,QPoint(5,5))
+        primary.setFocus()
+        assert fill(primary)==leaf
+        key('Tab')
+        target=app.focusWidget()
+        assert target.text()==neighbor and fill(target)==leaf
+        assert fill(primary)==dark
+        QTest.mouseMove(primary,primary.rect().center())
+        QTest.qWait(260)  # Let the hover animation finish.
+        assert fill(primary) not in (dark,leaf) and fill(target)==leaf
+        QTest.mouseMove(w,QPoint(5,5))
+        QTest.qWait(20)
+        assert fill(primary)==dark and target.hasFocus()
 
     with patch.object(subprocess,'Popen',side_effect=AssertionError('No system processes')), \
             patch.object(QProcess,'start',side_effect=AssertionError('No live commands')):
@@ -53,6 +76,7 @@ def run():
         assert w.navKeys[1].hasFocus() and not w.navKeys[0].highlighted()
         key('Return')
         assert w.pageTitle.text()=='FILES & IMAGING'
+        check_focus('FILES','DISK IMAGES')
         key('Escape')
         assert w.navKeys[1].hasFocus()
         key('End')
@@ -82,6 +106,7 @@ def run():
         assert w.navKeys[-1].hasFocus()
 
         key('1')
+        check_focus('CHECK VOLUME','OPEN READ ONLY')
         w.vol.setCurrentIndex(1)
         w.latest.setChecked(True)
         w.inspect()

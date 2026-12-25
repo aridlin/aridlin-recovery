@@ -115,12 +115,19 @@ class Key(QPushButton):
     def paintEvent(self,e):
         p=QPainter(self)
         w,h=self.width(),self.height()
-        z=min(18,h//4); active=self.highlighted()
-        high=self.primary or active
-        tint=(cream if self.isDown() or (self.primary and active) else leaf) if high else dark
-        ink=bg if high else cream
-        if not self.isEnabled():tint,ink,high=dark,'#628b70',False
-        p.setPen(QColor(tint if high else line));p.setBrush(QColor(tint))
+        z=min(18,h//4)
+        # A parked pointer and a primary action must leave the Enter target clear.
+        high=self.isEnabled() and (self.hasFocus() or self.isDown())
+        if not self.isEnabled():
+            tint,ink,edge=dark,'#628b70',line
+        elif high:
+            tint=cream if self.isDown() else leaf
+            ink,edge=bg,tint
+        elif self.highlighted():
+            tint,ink,edge='#155835',cream,leaf
+        else:
+            tint,ink,edge=dark,leaf if self.primary else cream,line
+        p.setPen(QColor(edge));p.setBrush(QColor(tint))
         p.drawPolygon(poly([(0,0),(w-z-1,0),(w-1,z),(w-1,h-1),(0,h-1)]))
         if self.isEnabled() and w>=82:
             band=min(102 if self.number else 66,w//4)
