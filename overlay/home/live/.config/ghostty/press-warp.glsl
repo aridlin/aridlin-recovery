@@ -114,16 +114,18 @@ void mainImage(out vec4 color, in vec2 pixel) {
     float span = min(travel, 12.0 * cell);
     float tail = span * (1.0 - smoothstep(0.04, 1.0, t));
     float head = span * (1.0 - smoothstep(0.0, 0.50, t));
-    if (along < head - cell || along > tail + cell || abs(across) > cell) return;
+    if (tail <= head) return;
 
-    // The two ends converge at different rates. Dots expand into a solid
-    // leading edge and collapse to paper as the tail catches up.
-    float u = clamp((along - head) / max(1.0, tail - head), 0.0, 1.0);
+    // Shear the travel coordinate so both caps share the same slant.
+    // Keep the side edges parallel. Only the ink density varies along the stroke.
+    float stroke = along + 0.42 * across;
     float width = dot(abs(vec2(axis.y,axis.x)), iCurrentCursor.zw);
-    float radius = max(1.8, 0.46 * width) * (1.0 - 0.54 * u);
-    float endCap = max(0.0, max(head - along, along - tail)) * 1.55;
-    float distanceToEdge = length(vec2(endCap, across)) - radius;
+    float halfWidth = max(1.8, 0.46 * width);
+    float cap = max(head - stroke, stroke - tail);
+    float distanceToEdge = max(abs(across) - halfWidth, cap);
+    if (distanceToEdge >= 0.7) return;
     float shape = 1.0 - smoothstep(-0.7, 0.7, distanceToEdge);
+    float u = clamp((stroke - head) / (tail - head), 0.0, 1.0);
     float dots = pressScreen(pressDots[row],col,7.-6.*u);
     float coverage = mix(1.0, dots, smoothstep(0.06, 0.86, u));
     float fade = 1.0 - smoothstep(0.48, 1.0, t);
