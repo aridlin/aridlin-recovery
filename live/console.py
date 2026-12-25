@@ -214,7 +214,7 @@ class Console(Frame):
             if d['fstype'] not in ('ntfs','ext2','ext3','ext4','vfat','exfat','btrfs','xfs'):continue
             self.vol.addItem('    '.join([d['path'],d['label'] or 'Untitled',d['fstype'].upper(),d['size']])+('   MOUNTED' if any(d['mountpoints']) else ''),d)
         if accounts:
-            return self.notify('Read only. Saved sessions are preserved. The audit expires at shutdown.' if self.vol.count() else 'No available Windows volume. Unlock BitLocker or unmount the NTFS volume in Disks, then rescan.')
+            return self.notify('List accounts before choosing an operation. Changes require a fully shut down Windows installation and a separate backup drive.' if self.vol.count() else 'No available Windows volume. Unlock BitLocker or unmount the NTFS volume in Disks, then rescan.')
         self.explain()
     def explain(self):
         d=self.vol.currentData()
@@ -259,14 +259,47 @@ class Console(Frame):
         self.notify('RECOVERY.EXE   /   ARIDTOOLS\nInspect a drive with CHKDSK, request a restart check, reset a local password or promote a local user. A reset can make encrypted files inaccessible.\n\nINSTALL.EXE   /   ARIDTOOLS\nChoose offline installers and any bundled portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\nNEXT.TXT   /   ARIDLOG\nRead the latest follow-up here after a drive check. Dated reports keep earlier results.\n\nLocked out? Use the sign-in recovery options or hold Shift while selecting Restart. Have the BitLocker recovery key ready.')
     def accounts(self):
         box=self.page('Offline Windows accounts')
-        note(box,'Select an unlocked, unmounted Windows NTFS volume. Inspections preserve hibernation and leave accounts unchanged.')
+        note(box,'Select an unlocked, unmounted Windows NTFS volume. Account changes need a separate mounted backup drive and a fully shut down Windows installation.')
         choose=row();self.vol=QComboBox();self.vol.setMinimumWidth(120)
         self.vol.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.vol.setProperty('accountsOnly',True)
         choose.addWidget(self.vol,1);refresh=Key('RESCAN',self.rescan,'reload',mini=True);refresh.setFixedWidth(116);choose.addWidget(refresh);box.addLayout(choose)
         rail(box,('LIST ACCOUNTS',self.listAccounts,'verify','',True),('COMPARE ACCESSIBILITY',self.compareAccessibility,'verify'))
-        rail(box,('SESSION AUDIT',self.accountAudit,'verify'))
+        rail(box,('CHANGE ACCOUNT',self.changeAccount,'win'),('ROLL BACK',self.rollbackAccount,'reload'),('SESSION AUDIT',self.accountAudit,'verify'))
         self.rescan()
+    def accountVolume(self):
+        item=self.vol.currentData()
+        if not item or item['fstype']!='ntfs' or any(item['mountpoints']):
+            self.notify('Select an unlocked, unmounted Windows NTFS volume.');return None
+        return item
+    def changeAccount(self):
+        item=self.accountVolume()
+        if not item:return
+        choices={'Enable account':'enable-account','Disable account':'disable-account',
+                 'Add to Administrators':'add-administrator','Remove from Administrators':'remove-administrator'}
+        choice,ok=QInputDialog.getItem(self,'Change account','Operation',list(choices),0,False)
+        if not ok:return
+        rid,ok=QInputDialog.getText(self,'Change account','Account RID in hexadecimal (from List accounts)')
+        if not ok:return
+        try: rid=int(rid.strip(),16)
+        except ValueError:return self.notify('Enter the hexadecimal RID shown in List accounts.')
+        name,ok=QInputDialog.getText(self,'Change account','Account name (exactly as listed)')
+        if not ok:return
+        backup=QFileDialog.getExistingDirectory(self,'Select a folder on a separate backup drive','/run/media/live')
+        if not backup:return
+        detail=(f'{choice} for {name} (RID {rid:08X}) on {item["path"]}. A verified backup will be saved in {backup}. '
+                'Fully shut down Windows with hibernation disabled first. Changes to group membership affect access and permissions.')
+        if AuthorizationDialog(self,detail).exec():
+            data=json.dumps({'operation':choices[choice],'rid':rid,'name':name,'backup':backup}).encode()
+            self.task(['pkexec',helper,'accounts-change',item['path']],'Changing account',data=data)
+    def rollbackAccount(self):
+        item=self.accountVolume()
+        if not item:return
+        backup=QFileDialog.getExistingDirectory(self,'Select the arid-backup folder','/run/media/live')
+        if not backup:return
+        detail=f'Restore the account database from {backup} to {item["path"]}. This is allowed only if the database and registry logs still match the recorded change.'
+        if AuthorizationDialog(self,detail).exec():
+            self.task(['pkexec',helper,'accounts-rollback',item['path']],'Restoring account database',data=json.dumps({'backup':backup}).encode())
     def accountAudit(self):
         if AuthorizationDialog(self,'Show inspection times, volume identifiers and outcomes for this live session. The audit expires at shutdown.').exec():
             self.task(['pkexec',helper,'accounts-audit'],'Offline inspection audit')

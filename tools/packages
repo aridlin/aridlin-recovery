@@ -2,7 +2,7 @@ filesystem bash coreutils grep sed gawk findutils gzip tar shadow util-linux pro
 systemd systemd-sysvcompat dbus-broker-units kmod mkinitcpio-busybox linux-lts linux-firmware-amdgpu linux-firmware-intel linux-firmware-nvidia linux-firmware-radeon linux-firmware-atheros linux-firmware-realtek linux-firmware-mediatek linux-firmware-broadcom linux-firmware-other
 hyprland hyprpaper xorg-xwayland xorg-server xorg-xinit xf86-input-libinput xf86-video-fbdev openbox feh mesa ttf-dejavu
 python-pyqt6 qt6-wayland thunar gvfs udisks2 gparted gnome-disk-utility gsmartcontrol smartmontools nvme-cli testdisk ddrescue rsync
-ntfs-3g dosfstools e2fsprogs exfatprogs btrfs-progs xfsprogs f2fs-tools lvm2 mdadm cryptsetup
+ntfs-3g hivex dosfstools e2fsprogs exfatprogs btrfs-progs xfsprogs f2fs-tools lvm2 mdadm cryptsetup
 networkmanager network-manager-applet wpa_supplicant openssh polkit-gnome ca-certificates
 wireless-regdb xorg-xhost alsa-utils xorg-xrandr
 gst-plugins-base-libs gst-plugins-base gstreamer vte3 gtk-layer-shell

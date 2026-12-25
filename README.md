@@ -44,7 +44,13 @@ hibernation marker triggers a warning. A missing or unfamiliar marker cannot
 establish that a volume is safe to modify. Results can omit unsaved changes.
 **Session audit** lists timestamps, volume identifiers and inspection outcomes
 until shutdown. No account names or file contents are logged. The offline
-view does not change accounts, restore components or offer rollback.
+view includes experimental account enable/disable, local Administrators
+membership changes and rollback. Changes require an unmounted, clean NTFS
+volume with hibernation disabled and a separate writable backup volume. A
+verified backup is created before each change; keep it for rollback. Rollback
+is refused if the account database or its registry logs have changed since.
+These write operations require further Windows VM testing before use on an
+installation containing important data. Password clearing is not exposed here.
 
 If a drive appears to be failing, image it to a healthy drive before repeated checks. Use **Open read only** for source files. The live desktop runs in RAM. Copy recovered data to another drive before powering off.
 

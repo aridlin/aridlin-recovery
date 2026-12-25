@@ -6,7 +6,7 @@ reference identity and transaction-log state before invoking this coordinator.
 import tempfile
 import hashlib
 from pathlib import Path
-from . import account_plan, backup, password_plan, transaction
+from . import account_plan, backup, transaction
 from .registry import HiveError
 
 
@@ -15,6 +15,7 @@ def execute(sam, *, operation, rid, name, backup_dir, audit_file, volume_id):
     if sam.name!='SAM': raise HiveError('Expected the Windows SAM file.')
     before=backup.digest(sam)
     if operation=='clear-password':
+        from . import password_plan
         candidate=password_plan.plan(sam,rid,name)
     elif operation in ('enable-account','disable-account'):
         candidate=account_plan.plan(sam,rid,name,operation=='enable-account')

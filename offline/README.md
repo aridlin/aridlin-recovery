@@ -2,9 +2,10 @@
 
 The live console currently packages the read-only registry and local
 Administrators readers, accessibility reference comparison, read-only mount
-checks and session auditing. The account, password, group, transaction and
-backup prototypes are experimental and are not connected
-to the live console. It must not be used on a real Windows installation until
+checks and session auditing. Experimental account enable/disable, local
+Administrators membership, backup and rollback are connected through a guarded
+write path. It refuses hibernated or dirty volumes and requires a separate
+persistent backup. Do not use it on an important Windows installation until
 the test VM has validated its write, restart and rollback behavior.
 
 The password prototype clears the password; it does not recover the old one

@@ -130,6 +130,28 @@ def accounts_verify(dev):
         for name,status in results: print(name+'   /   '+status)
         print(f"{sum(status=='matches reference' for _,status in results)} of {len(results)} files match.")
         print('\nA match proves equality to your reference, not its authenticity. Use a trusted reference from the same Windows build and update level.')
+def accounts_change(dev, rollback=False):
+    item=volume(dev)
+    raw=sys.stdin.buffer.read(8193)
+    if len(raw)>8192: raise ValueError('Request is too large.')
+    try: request=json.loads(raw)
+    except (ValueError,UnicodeDecodeError) as e: raise ValueError('Invalid request.') from e
+    if not isinstance(request,dict): raise ValueError('Invalid request.')
+    sys.path.insert(0,'/opt/arid')
+    from offline import write_session, transaction, backup, audit
+    try:
+        if rollback:
+            if set(request)!={'backup'} or not isinstance(request['backup'],str): raise ValueError('Invalid request.')
+            write_session.rollback(item,request['backup'],run)
+            print('Rollback completed and verified. Windows volume unmounted.')
+        else:
+            if set(request)!={'backup','operation','rid','name'} or not isinstance(request['backup'],str): raise ValueError('Invalid request.')
+            result=write_session.change(item,request['backup'],request['operation'],request['rid'],request['name'],run)
+            print('Change completed and verified. Windows volume unmounted.')
+            print('Backup: '+result['backup_dir'])
+            print('Keep this backup on the external volume for rollback.')
+    except (transaction.TransactionError,backup.BackupError,audit.AuditError) as e:
+        raise ValueError(str(e)) from e
 def ssh():
     key=sys.stdin.buffer.read(8193).decode('ascii').strip()
     if not re.fullmatch(r'(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/=]+(?: [^\n\r]*)?',key):
@@ -156,6 +178,8 @@ def main(args):
             else: print('No inspections recorded this session.')
         case ['accounts-list',dev]: accounts_list(dev)
         case ['accounts-verify',dev]: accounts_verify(dev)
+        case ['accounts-change',dev]: accounts_change(dev)
+        case ['accounts-rollback',dev]: accounts_change(dev,True)
         case ['ssh-on']: ssh()
         case ['ssh-off']:
             run('systemctl','stop','arid-ssh.service')
