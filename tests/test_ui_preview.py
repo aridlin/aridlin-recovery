@@ -19,7 +19,7 @@ def run():
     sys.path.insert(0,str(ROOT/'preview'))
     import preview
     from session import ROOT as volume
-    from PyQt6.QtWidgets import QApplication,QComboBox
+    from PyQt6.QtWidgets import QApplication,QComboBox,QStyle,QStyleOptionHeader
     from PyQt6.QtTest import QTest
     from PyQt6.QtCore import Qt,QProcess,QTimer
     from shell import Terminal
@@ -106,9 +106,21 @@ def run():
         w.back()
         QTest.qWait(40)
         b=w.openFiles()
+        b.resize(1024,640)  # Show both columns even on the offscreen platform.
         QTest.qWait(60)
         left,right=b.panes
         assert b.active is left
+        for pane in b.panes:
+            header=pane.tree.header()
+            assert header.isVisible()
+            for column in (0,1):
+                assert not header.isSectionHidden(column)
+                option=QStyleOptionHeader()
+                option.initFrom(header)
+                option.rect=header.viewport().rect()
+                option.rect.setWidth(header.sectionSize(column))
+                label=header.style().subElementRect(QStyle.SubElement.SE_HeaderLabel,option,header)
+                assert label.height()>=header.fontMetrics().height(), label
         left.go('/Windows/Users/Morgan/Documents')
         left.tree.setCurrentIndex(left.model.index(0,0))
         key('C',Qt.KeyboardModifier.ControlModifier)
