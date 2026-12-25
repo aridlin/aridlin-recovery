@@ -24,7 +24,7 @@ DOTNET_NOLOGO=1 dotnet "/usr/share/dotnet/sdk/$sdk/Roslyn/bincore/csc.dll" \
     -lib:/usr/lib/mono/4.7.2-api -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll \
     -resource:../press_mast.png,press_mast.png -resource:catalog.tsv,catalog.tsv \
     -win32manifest:Install.manifest -target:winexe -platform:x64 \
-    -out:Install.exe Bundle.cs Picker.cs
+    -out:Install.exe Bundle.cs Picker.cs OnlinePicker.cs
 cp Install.exe "$volume/"
 mkdir -p "$volume/Packages/Licenses"
 cp licenses/*.txt "$volume/Packages/Licenses/"

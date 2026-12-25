@@ -81,6 +81,55 @@ def browse(dev):
           'exfat':',uid=1000,gid=1000,umask=077'}.get(fs,'')
     run('mount','-t','ntfs-3g' if fs=='ntfs' else fs,'-o','ro,nosuid,nodev,noexec'+opts,dev,str(target))
     print(target)
+def accounts_list(dev):
+    item=volume(dev)
+    if item['fstype'] != 'ntfs':
+        raise ValueError('Select an unlocked, unmounted NTFS Windows volume.')
+    sys.path.insert(0, '/opt/arid')
+    from offline.registry import Hive, HiveError
+    from offline.groups import local_administrators
+    from offline.inspection import inspect_volume
+    with inspect_volume(item,'accounts-list',run) as root:
+        sam=root/'Windows/System32/config/SAM'
+        if not sam.exists() or not sam.is_file() or root not in sam.resolve().parents:
+            raise ValueError('No Windows account database was found on this volume.')
+        try:
+            hive=Hive(sam)
+            users=hive.local_users()
+            administrators=local_administrators(hive)
+            flags={user['rid']:hive.account_flags(user['rid']) for user in users}
+            linked={user['rid'] for user in users if hive.has_online_markers(user['rid'])}
+        except HiveError as e: raise ValueError('Could not safely read the account database: '+str(e)) from e
+        print('LOCAL ACCOUNTS  /  '+dev)
+        if not users: print('No local accounts found.')
+        for user in users:
+            name=''.join(c if c.isprintable() else '?' for c in user['name'])
+            role='   /   Administrators' if user['rid'] in administrators else ''
+            state='disabled' if flags[user['rid']] & 1 else 'enabled'
+            if flags[user['rid']] & 0x400: state+='; locked'
+            if user['rid'] in linked: state+='; online-linked markers'
+            print(f"{user['rid']:08X}   {name}   /   {state}{role}")
+        print(f'{len(users)} local accounts, {sum(u["rid"] in administrators for u in users)} in Administrators.')
+def accounts_verify(dev):
+    item=volume(dev)
+    if item['fstype']!='ntfs': raise ValueError('Select an unlocked, unmounted NTFS Windows volume.')
+    raw=sys.stdin.buffer.read(8193)
+    if len(raw)>8192: raise ValueError('Reference data is too large.')
+    try: reference=json.loads(raw)
+    except (ValueError,UnicodeDecodeError) as e: raise ValueError('Invalid reference data.') from e
+    if not isinstance(reference,dict): raise ValueError('Invalid reference data.')
+    sys.path.insert(0,'/opt/arid')
+    from offline.integrity import compare_hashes
+    from offline.inspection import inspect_volume
+    with inspect_volume(item,'accounts-verify',run) as root:
+        system32=root/'Windows/System32'
+        if not system32.is_dir() or root not in system32.resolve().parents:
+            raise ValueError('No Windows System32 directory was found on this volume.')
+        print('ACCESSIBILITY FILE COMPARISON  /  '+dev)
+        results=compare_hashes(system32,reference)
+        for name,status in results: print(name+'   /   '+status)
+        print(f"{sum(status=='matches reference' for _,status in results)} of {len(results)} files match.")
+        print('\nA match proves equality to your reference, not its authenticity. Use a trusted reference from the same Windows build and update level.')
 def ssh():
     key=sys.stdin.buffer.read(8193).decode('ascii').strip()
     if not re.fullmatch(r'(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/=]+(?: [^\n\r]*)?',key):
@@ -100,6 +149,13 @@ def main(args):
     match args:
         case ['check',dev]: return check(dev)
         case ['browse',dev]: browse(dev)
+        case ['accounts-audit']:
+            sys.path.insert(0,'/opt/arid')
+            from offline.inspection import LOG
+            if LOG.exists(): print(LOG.read_text(),end='')
+            else: print('No inspections recorded this session.')
+        case ['accounts-list',dev]: accounts_list(dev)
+        case ['accounts-verify',dev]: accounts_verify(dev)
         case ['ssh-on']: ssh()
         case ['ssh-off']:
             run('systemctl','stop','arid-ssh.service')

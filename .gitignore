@@ -28,6 +28,7 @@
 /build/
 /payloads/
 /out/
+/vm/
 __pycache__/
 *.py[cod]
 /art/*.woff2

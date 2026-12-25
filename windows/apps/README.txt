@@ -22,3 +22,12 @@ Review version updates before using archived packages on an online PC.
 
 The installer user interface was previewed on Mono. Windows installations
 and UAC prompts have not been tested on a Windows machine.
+
+MORE APPS ONLINE
+
+Choose More Apps Online for a separate list of applications obtained through
+Windows Package Manager (WinGet). An internet connection and a working WinGet
+installation are required; publishers may request elevation. Select Wi-Fi to
+open the Windows network flyout, or connect Ethernet. Online versions, sources
+and installer availability are controlled by WinGet and their publishers.
+The embedded checksums used for offline packages do not apply to these downloads.

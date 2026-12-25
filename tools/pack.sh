@@ -5,6 +5,8 @@ iso="$d/iso"
 o="$d/ram/overlay"
 if [[ -e "$o" ]]; then mv "$o" "$d/overlay-$(date +%s%N)"; fi
 mkdir -p "$o/opt/arid/art" "$o/usr/share/fonts/TTF"
+mkdir -p "$o/opt/arid/offline"
+cp offline/registry.py offline/groups.py offline/integrity.py offline/inspection.py offline/audit.py "$o/opt/arid/offline/"
 cp -r overlay/. "$o/"
 cp live/*.py live/globe.bin "$o/opt/arid/"
 if [[ -d "$d/gamelinux" ]]; then mkdir -p "$iso/Rookfall"; cp -r "$d/gamelinux/." "$iso/Rookfall/"; fi
@@ -15,7 +17,7 @@ else
     sed -i '/^hl.bind("ALT + Space"/d' "$o/home/live/.config/hypr/hyprland.lua"
 fi
 sha256sum "$iso/boot/arid.sfs" | cut -d" " -f1 > "$o/opt/arid/system.sha256"
-cp art/*.png art/*.txt "$o/opt/arid/art/"
+cp art/*.png art/*.svg art/*.txt "$o/opt/arid/art/"
 cp art/*.ttf "$o/usr/share/fonts/TTF/"
 cp art/press_ground.png "$iso/boot/press.png"
 cp boot/limine.conf "$iso/limine.conf"

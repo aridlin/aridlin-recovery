@@ -103,6 +103,7 @@ internal sealed class Picker : Form {
     readonly List<Button> portable=new List<Button>();
     readonly Label status;
     readonly Button go,all;
+    readonly Button online,network;
     readonly CheckBox quiet;
     readonly Image art;
     bool busy,stop;
@@ -172,6 +173,14 @@ internal sealed class Picker : Form {
             if(busy) { stop=true; go.Enabled=false; status.Text="Stopping after the current step."; return; }
             await Install();
         };
+        online=ActionButton("MORE APPS ONLINE",26,555,250);
+        online.Click+=(s,e)=>{ using(var dialog=new OnlinePicker()) dialog.ShowDialog(this); };
+        network=ActionButton("WI-FI",286,555,130);
+        network.Click+=(s,e)=>{
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-availablenetworks:"){UseShellExecute=true}); }
+            catch(Exception ex) { MessageBox.Show(this,ex.Message,"Wi-Fi",MessageBoxButtons.OK,MessageBoxIcon.Error); }
+        };
+        ClientSize=new Size(864,615);
         status=new Label { ForeColor=Print.Muted,Font=Print.Mono,TextAlign=ContentAlignment.MiddleRight,
             UseMnemonic=false,AccessibleName="Progress" };
         status.SetBounds(216,413,620,48);
@@ -193,6 +202,7 @@ internal sealed class Picker : Form {
         busy=next; stop=false; all.Enabled=quiet.Enabled=!busy;
         foreach(var c in choices) c.Enabled=!busy;
         foreach(var b in portable) b.Enabled=!busy;
+        online.Enabled=network.Enabled=!busy;
         if(!busy) UpdateCount();
     }
     async Task OpenPortable(Package app) {

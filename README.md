@@ -32,6 +32,20 @@ Choose the USB stick in the one-time boot menu. The image supports x64 UEFI and 
 | 4 | Network & SSH | Configures networking and accepts a trusted public key for a temporary, unprivileged SSH session. |
 | 5 | Windows tools | Opens the tools or reports volume and shows the steps to follow in Windows. |
 
+Windows tools also has an experimental **Offline accounts** view. It lists
+local account names and local Administrators membership from an unlocked,
+unmounted NTFS Windows volume without booting that installation. It mounts the
+volume read-only and refuses hives requiring transaction-log replay. The view
+can compare accessibility files with a separately supplied reference from the
+same Windows build and update level; a match does not authenticate that
+reference. Both inspections check the mounted filesystem is read-only and
+leave hibernation files and pending journal entries untouched. A recognizable
+hibernation marker triggers a warning. A missing or unfamiliar marker cannot
+establish that a volume is safe to modify. Results can omit unsaved changes.
+**Session audit** lists timestamps, volume identifiers and inspection outcomes
+until shutdown. No account names or file contents are logged. The offline
+view does not change accounts, restore components or offer rollback.
+
 If a drive appears to be failing, image it to a healthy drive before repeated checks. Use **Open read only** for source files. The live desktop runs in RAM. Copy recovered data to another drive before powering off.
 
 SSH starts disabled. The live account for remote access is `relay`. Compare the displayed host fingerprint before connecting. Stop SSH from the console or restart to end access.

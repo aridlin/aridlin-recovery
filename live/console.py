@@ -7,6 +7,7 @@ from PyQt6.QtGui import QFontDatabase,QShortcut,QKeySequence,QPixmap
 from PyQt6.QtCore import QProcess,QThread,pyqtSignal,QPropertyAnimation,QEasingCurve
 from instruments import *
 from globe import Globe
+from authorization import AuthorizationDialog
 base=Path(__file__).parent
 runtime=Path('/run/arid')
 media=runtime/'disc'
@@ -45,6 +46,17 @@ class Verify(QThread):
             if sha.hexdigest()!=(base/'system.sha256').read_text().strip():raise ValueError('Checksum mismatch. Reflash the USB.')
             self.result.emit('System image verified   /   '+str(total//1048576)+' MiB\nSHA-256   '+sha.hexdigest())
         except Exception as e:self.result.emit(str(e))
+
+class ReferenceHashes(QThread):
+    result=pyqtSignal(str,str)
+    def __init__(self,path):super().__init__();self.path=path
+    def run(self):
+        try:
+            parent=base if (base/'offline').is_dir() else base.parent
+            if str(parent) not in sys.path:sys.path.insert(0,str(parent))
+            from offline.integrity import reference_hashes
+            self.result.emit('',json.dumps(reference_hashes(self.path)))
+        except Exception as e:self.result.emit(str(e),'')
 
 class Console(Frame):
     def __init__(self):
@@ -191,14 +203,18 @@ class Console(Frame):
         rail(box,('CHECK VOLUME',self.inspect,'verify','',True),('OPEN READ ONLY',self.browse,'folder'),('DISKS',lambda:self.external('gnome-disks'),'disk'))
         self.vol.currentIndexChanged.connect(self.explain);self.rescan()
     def rescan(self):
+        accounts=self.vol.property('accountsOnly')
         self.vol.clear()
         if not (runtime/'device').is_file():return self.notify('Boot the recovery USB to inspect drives.')
         boot=(runtime/'device').read_text().strip()
         items=json.loads(output('lsblk','-Jlp','-o','PATH,TYPE,FSTYPE,LABEL,SIZE,PKNAME,MOUNTPOINTS') or '{}')
         for d in items.get('blockdevices',[]):
             if d['path']==boot or d['pkname']==boot or d['type'] not in ['disk','part','crypt','lvm']:continue
+            if accounts and (d['fstype']!='ntfs' or any(d['mountpoints'])):continue
             if d['fstype'] not in ('ntfs','ext2','ext3','ext4','vfat','exfat','btrfs','xfs'):continue
             self.vol.addItem('    '.join([d['path'],d['label'] or 'Untitled',d['fstype'].upper(),d['size']])+('   MOUNTED' if any(d['mountpoints']) else ''),d)
+        if accounts:
+            return self.notify('Read only. Saved sessions are preserved. The audit expires at shutdown.' if self.vol.count() else 'No available Windows volume. Unlock BitLocker or unmount the NTFS volume in Disks, then rescan.')
         self.explain()
     def explain(self):
         d=self.vol.currentData()
@@ -239,8 +255,42 @@ class Console(Frame):
     def windows(self):
         box=self.page('Windows tools')
         note(box,'Boot Windows and open ARIDTOOLS in Explorer. Recovery.exe needs approval from an administrator.')
-        rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'))
+        rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'),('OFFLINE ACCOUNTS',self.accounts,'win'))
         self.notify('RECOVERY.EXE   /   ARIDTOOLS\nInspect a drive with CHKDSK, request a restart check, reset a local password or promote a local user. A reset can make encrypted files inaccessible.\n\nINSTALL.EXE   /   ARIDTOOLS\nChoose offline installers and any bundled portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\nNEXT.TXT   /   ARIDLOG\nRead the latest follow-up here after a drive check. Dated reports keep earlier results.\n\nLocked out? Use the sign-in recovery options or hold Shift while selecting Restart. Have the BitLocker recovery key ready.')
+    def accounts(self):
+        box=self.page('Offline Windows accounts')
+        note(box,'Select an unlocked, unmounted Windows NTFS volume. Inspections preserve hibernation and leave accounts unchanged.')
+        choose=row();self.vol=QComboBox();self.vol.setMinimumWidth(120)
+        self.vol.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.vol.setProperty('accountsOnly',True)
+        choose.addWidget(self.vol,1);refresh=Key('RESCAN',self.rescan,'reload',mini=True);refresh.setFixedWidth(116);choose.addWidget(refresh);box.addLayout(choose)
+        rail(box,('LIST ACCOUNTS',self.listAccounts,'verify','',True),('COMPARE ACCESSIBILITY',self.compareAccessibility,'verify'))
+        rail(box,('SESSION AUDIT',self.accountAudit,'verify'))
+        self.rescan()
+    def accountAudit(self):
+        if AuthorizationDialog(self,'Show inspection times, volume identifiers and outcomes for this live session. The audit expires at shutdown.').exec():
+            self.task(['pkexec',helper,'accounts-audit'],'Offline inspection audit')
+    def listAccounts(self):
+        item=self.vol.currentData()
+        if not item or item['fstype']!='ntfs' or any(item['mountpoints']):
+            return self.notify('Select an unlocked, unmounted Windows NTFS volume.')
+        dialog=AuthorizationDialog(self,'The selected volume will be mounted read only to list local account names.')
+        if dialog.exec(): self.task(['pkexec',helper,'accounts-list',item['path']],'Reading local accounts')
+    def compareAccessibility(self):
+        item=self.vol.currentData()
+        if not item or item['fstype']!='ntfs' or any(item['mountpoints']):
+            return self.notify('Select an unlocked, unmounted Windows NTFS volume.')
+        dialog=AuthorizationDialog(self,'The Windows volume will be mounted read only. Select an independently trusted System32 reference from the same Windows build and update level. A match proves equality, not authenticity.')
+        if not dialog.exec():return
+        reference=QFileDialog.getExistingDirectory(self,'Select trusted reference System32','/run/media/live')
+        if not reference:return
+        self.busyState(True);self.notify('Reading the reference files...')
+        self.thread=ReferenceHashes(reference)
+        def finish(error,payload):
+            self.busyState(False)
+            if error:return self.notify('Could not read the reference files: '+error)
+            self.task(['pkexec',helper,'accounts-verify',item['path']],'Comparing accessibility files',data=payload.encode())
+        self.thread.result.connect(finish);self.thread.start()
     def partition(self,n,expected):
         dev=(runtime/'device').read_text().strip()
         dev+=('p' if dev[-1].isdigit() else '')+n
@@ -292,12 +342,20 @@ app.setStyleSheet("""
 QDialog,QMenu,QMessageBox {background:#031c10;color:#f4f1d9;}
 QDialog QLabel {color:#f4f1d9;}
 QDialog QPushButton,QLineEdit,QComboBox,QAbstractItemView,QPlainTextEdit {background:#092c1a;color:#f4f1d9;border:1px solid #216c41;selection-color:#031c10;selection-background-color:#86ee76;padding:10px;}
-QComboBox {min-height:22px;}
+QComboBox {min-height:22px;background:#092c1a;color:#f4f1d9;border:1px solid #216c41;padding:8px 36px 8px 10px;}
+QComboBox::drop-down {subcontrol-origin:padding;subcontrol-position:top right;width:30px;border-left:1px solid #216c41;background:#0a311e;}
+QComboBox::down-arrow {image:url(ARID_DROPDOWN);width:16px;height:16px;}
+QComboBox::drop-down:hover {background:#216c41;}
+QComboBox QAbstractItemView {background:#092c1a;color:#f4f1d9;selection-background-color:#86ee76;selection-color:#031c10;border:1px solid #216c41;outline:0;}
+QScrollBar:horizontal {background:#031c10;height:10px;margin:0;}
+QScrollBar::handle:horizontal {background:#216c41;min-width:20px;}
+QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal,QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {width:0;height:0;}
+QScrollBar::add-page,QScrollBar::sub-page {background:#031c10;}
 QDialog QPushButton:focus,QDialog QPushButton:hover {background:#86ee76;color:#031c10;}
 QPlainTextEdit {background:#062416;padding:14px;}
 QScrollBar:vertical {background:#031c10;width:10px;}
 QScrollBar::handle:vertical {background:#216c41;min-height:20px;}
-""")
+""".replace("ARID_DROPDOWN",str(art/"dropdown.svg")))
 window=Console()
 if os.environ.get('XDG_SESSION_TYPE')=='x11': window.setWindowFlag(Qt.WindowType.FramelessWindowHint)
 window.showMaximized();window.setFocus()
