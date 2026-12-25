@@ -1,0 +1,7 @@
+#!/bin/bash
+set -e
+if ! xhost | grep -iq 'SI:localuser:root$'; then
+   xhost +SI:localuser:root >/dev/null
+   trap 'xhost -SI:localuser:root >/dev/null' EXIT
+fi
+pkexec /usr/bin/gsmartcontrol

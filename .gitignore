@@ -1,0 +1,33 @@
+# Local storage, tooling and reports
+/release
+/BUILD.local.md
+/tools/binup.py
+/tools/debug.sh
+/tools/debug.service
+/.agents/
+/.aws/
+/.codex/
+/.git-credentials
+.env
+.env.*
+*.key
+*.pem
+*.log
+
+# Generated outputs and machine-local staging
+*.iso
+*.iso.sha256
+*.img
+*.raw
+*.sfs
+*.exe
+*.apk
+*.dll
+*.pdb
+/windows/apps/catalog.tsv
+/build/
+/payloads/
+/out/
+__pycache__/
+*.py[cod]
+/art/*.woff2

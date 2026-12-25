@@ -1,0 +1,7 @@
+#!/bin/bash
+export ROOKFALL_DISABLE_UPDATES=1
+base="${XDG_DATA_HOME:-$HOME/.local/share}/aridlin/rookfall"
+mkdir -p "$base"
+[[ -e "$base/balance-consent-v1" ]] || printf 0 > "$base/balance-consent-v1"
+if ! compgen -G "/dev/snd/pcm*" >/dev/null; then export SDL_AUDIODRIVER=dummy; fi
+exec /run/arid/disc/Rookfall/rookfall

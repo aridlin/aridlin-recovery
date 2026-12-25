@@ -1,0 +1,4 @@
+#!/bin/bash
+openbox &
+feh --bg-fill /opt/arid/art/press_ground.png &
+exec /usr/local/bin/arid-desk

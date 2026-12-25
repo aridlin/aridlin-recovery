@@ -1,0 +1,69 @@
+[
+  {
+    "name": "7-Zip",
+    "description": "File archiver",
+    "version": "26.06",
+    "id": "7zip.7zip",
+    "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe",
+    "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/7/7zip/7zip/26.06/7zip.7zip.installer.yaml",
+    "license": "https://www.7-zip.org/license.txt",
+    "source": "https://github.com/ip7z/7zip/releases/tag/26.06"
+  },
+  {
+    "name": "Firefox",
+    "description": "Web browser",
+    "version": "162.0.2",
+    "id": "Mozilla.Firefox",
+    "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0.2/win64/en-US/Firefox%20Setup%20162.0.2.exe",
+    "sha256": "5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/m/Mozilla/Firefox/162.0.2/Mozilla.Firefox.installer.yaml",
+    "license": "https://www.mozilla.org/MPL/2.0/",
+    "source": "https://archive.mozilla.org/pub/firefox/releases/162.0.2/source/"
+  },
+  {
+    "name": "VLC",
+    "description": "Media player",
+    "version": "3.0.24",
+    "id": "VideoLAN.VLC",
+    "url": "https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.exe",
+    "sha256": "d711e1e1fe52052748c39080c7dce63f6b7e4c315efedf1774a3f1957b782ff3",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/v/VideoLAN/VLC/3.0.24/VideoLAN.VLC.installer.yaml",
+    "license": "https://www.videolan.org/legal.html",
+    "source": "https://download.videolan.org/pub/videolan/vlc/3.0.24/",
+    "mirror": "https://ftp.fau.de/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.exe"
+  },
+  {
+    "name": "Notepad++",
+    "description": "Text editor",
+    "version": "8.9.9.1",
+    "id": "Notepad++.Notepad++",
+    "url": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe",
+    "sha256": "ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/n/Notepad++/Notepad++/8.9.9.1/Notepad++.Notepad++.installer.yaml",
+    "license": "https://github.com/notepad-plus-plus/notepad-plus-plus/blob/v8.9.9.1/LICENSE",
+    "source": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/tag/v8.9.9.1"
+  },
+  {
+    "name": "SumatraPDF",
+    "description": "PDF reader",
+    "version": "3.6.1",
+    "id": "SumatraPDF.SumatraPDF",
+    "url": "https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64-install.exe",
+    "sha256": "1eee71cccd2ea6e94d5bcea54ee2f759844da3e1a0ee2f6045035b1d17b94381",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/s/SumatraPDF/SumatraPDF/3.6.1/SumatraPDF.SumatraPDF.installer.yaml",
+    "license": "https://github.com/sumatrapdfreader/sumatrapdf/blob/3.6.1rel/COPYING",
+    "source": "https://github.com/sumatrapdfreader/sumatrapdf/tree/3.6.1rel"
+  },
+  {
+    "name": "Everything",
+    "description": "File search",
+    "version": "1.4.1.1032",
+    "id": "voidtools.Everything",
+    "url": "https://www.voidtools.com/Everything-1.4.1.1032.x64-Setup.exe",
+    "sha256": "c42efad041d4c0bb4d4ac97ae7cbe89f153ec1fe078772392e749c7f5d5282d3",
+    "manifest": "https://raw.githubusercontent.com/microsoft/winget-pkgs/0a1df1b2a5a96ea8051ddbdb58cab57220639e71/manifests/v/voidtools/Everything/1.4.1.1032/voidtools.Everything.installer.yaml",
+    "license": "https://www.voidtools.com/License.txt",
+    "source": "https://www.voidtools.com/"
+  }
+]

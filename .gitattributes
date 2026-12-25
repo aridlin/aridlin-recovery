@@ -1,0 +1,12 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf
+*.bin binary
+*.png binary
+*.ttf binary
+boot/init text eol=lf
+overlay/usr/local/bin/* text eol=lf
+overlay/home/live/.bash_profile text eol=lf
+art/*-OFL.txt -text -whitespace
+windows/apps/licenses/* -text -whitespace
+windows/README.txt -text -whitespace

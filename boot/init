@@ -1,0 +1,36 @@
+#!/bin/sh
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+exec </dev/console >/dev/console 2>&1
+mount -t tmpfs -o mode=0755,size=70% tmpfs /run
+mkdir -p /run/arid/disc /run/arid/lower /run/arid/upper /run/arid/work
+fail() {
+    echo "ARIDLIN  /  $*   -   Power off, verify the USB image and retry."
+    while :; do sleep 60; done
+}
+echo 'ARIDLIN   /   Finding recovery media'
+for m in loop squashfs overlay isofs nls_utf8 sr_mod sd_mod virtio_pci virtio_blk virtio_scsi ata_piix ahci nvme xhci_pci xhci_hcd ehci_pci ohci_pci uhci_hcd usb_storage uas sdhci_pci mmc_block; do
+    modprobe -q "$m" 2>/dev/null || :
+done
+disc=/run/arid/disc
+for t in $(seq 1 40); do
+    for node in /dev/sr* /dev/sd? /dev/vd? /dev/nvme*n[0-9] /dev/mmcblk[0-9]; do
+        [ -b "$node" ] || continue
+        [ "$(blkid -p -s LABEL -o value "$node" 2>/dev/null)" = ARIDREC ] || continue
+        mount -n -t iso9660 -o ro,loop "$node" "$disc" 2>/dev/null || continue
+        [ -f "$disc/boot/arid.sfs" ] && break 2
+        umount "$disc"
+    done
+    sleep 1
+done
+[ -f "$disc/boot/arid.sfs" ] || fail 'USB not found'
+echo "$node" > /run/arid/device
+echo 'ARIDLIN   /   Starting live system'
+mount -n -t squashfs -o ro,loop "$disc/boot/arid.sfs" /run/arid/lower || fail 'Cannot mount the system'
+mount -n -t overlay overlay -o lowerdir=/run/arid/lower,upperdir=/run/arid/upper,workdir=/run/arid/work /new || fail 'Overlay failed'
+cp -a /overlay/. /new/ || fail 'Session setup failed'
+chown -R 1000:1000 /new/home/live
+chmod 700 /new/home/live
+exec switch_root /new /usr/lib/systemd/systemd

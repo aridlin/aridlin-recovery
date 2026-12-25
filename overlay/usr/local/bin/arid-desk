@@ -1,0 +1,11 @@
+#!/bin/bash
+export PYTHONDONTWRITEBYTECODE=1
+/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 > "$HOME/agent.log" 2>&1 &
+dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP GTK_THEME XDG_SESSION_TYPE 2>/dev/null || true
+if command -v elephant >/dev/null; then
+    elephant > "$HOME/elephant.log" 2>&1 &
+fi
+while :; do
+    python -u /opt/arid/console.py >> "$HOME/console.log" 2>&1
+    sleep 1
+done

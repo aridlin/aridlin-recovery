@@ -1,0 +1,7 @@
+[Unit]
+Description=Aridlin live SSH session
+ConditionFileNotEmpty=/run/arid.authorized
+[Service]
+Type=notify
+ExecStart=/usr/bin/sshd -D -e -f /etc/ssh/arid.conf
+KillMode=control-group

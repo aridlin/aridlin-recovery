@@ -1,0 +1,45 @@
+Kalwer
+
+Unmodified local release files, verified against their SHA-256 sidecars.
+No personal configuration, browser state, saved logins or keys are included.
+
+Desktop v0.13.13 came from update-release-v0.13.13. The corresponding local
+source revision is 418d338acf4e7cccea941dba423aa9345d712b78. The Windows
+version resource and the Linux executable both identify v0.13.13.
+
+Windows x64   static/Kalwer/kalwer.exe
+b06c7b92a02634a25271848486c26b04c8d88a70b9475012ac42a22844c3d0f2
+
+Run on normal Windows with Direct3D 11, DirectComposition, DirectWrite,
+D3DCompiler_47, WinHTTP and the Universal CRT. Alt+Space opens the resident
+launcher. It asks about sign-in startup on first run. Automatic updates
+need a writable executable folder. This release has no Authenticode
+signature. Windows execution was not tested during staging.
+
+Linux x86-64  kalwerlinux/kalwer  (from kalwer-linux-x86_64)
+638ee498c4fc5f26c06c7218172db2c1e002c7c68fcce01042d806c12d643140
+
+The native GTK 3 executable also matches the installed desktop binary.
+The live system loader resolved all linked libraries, including GStreamer,
+VTE 3, GTK Layer Shell and JSON-GLib. The canvas requests OpenGL 4.3.
+A virtual X11 test with these libraries opened a 650 by 632 Kalwer window.
+GTK logged a theme image warning during that isolated test. The test did
+not cover live Hyprland, full search, online tools or physical graphics.
+Launch without arguments to show the window. The --daemon option starts
+hidden. The updater skips read-only executable directories. Elephant with
+its desktopapplications provider powers desktop search. Command sessions
+need tmux and /usr/bin/zsh. Network features need their respective services.
+
+Android       static/Kalwer/kalwer-android-0.5.8.apk
+754f04f166042b242ed646fedd0b4990b637c47828701b5f53afca7adf1b7923
+
+The local release verification copy corresponds to source revision
+e0a29fd549e6c87aeacefbab8ec2be4087897d54. Android SDK tools identified
+pl.aridlin.kalwer version 0.5.8, code 17, minimum API 26, with arm64-v8a,
+armeabi-v7a, x86 and x86_64 support. APK Signature Scheme v2 verified.
+Signer certificate SHA-256
+bb91c86d49236cbd546195c480a85ddd437d6e20f0ae0efaf088ddb39a99eb38
+Installation on an Android device was not tested during staging.
+
+The license and dependency notices sit beside the desktop executables.
+Project source is available at https://github.com/aridlin/kalwer.

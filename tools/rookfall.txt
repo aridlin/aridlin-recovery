@@ -1,0 +1,30 @@
+Rookfall 0.23.3
+
+The recovery image uses the two original x86-64 desktop binaries from the
+local rookfall-0.23.3 release. Both include SDL, the game assets, and the
+third-party notices. No player profiles, save files, or host libraries are
+copied. Run the executable with --licenses to read its bundled notices.
+
+The signed update-v1.bin manifest identifies release native-9a1b7e21fad4.
+Its signature verified against src/update_key.hpp in the local Rookfall
+v0.23.3 tag, commit 2e56916e3acc278cfbb504fafc8e13075f355519. Both staged
+files matched the signed lengths and SHA-256 digests.
+
+Linux    Rookfall-Linux-x64       gamelinux/rookfall           7072552 bytes
+42e86737d4aaae55a596599c5e8a3b2d7071b8e72040be38cf12dcc2b6f1bfe6
+
+Windows  Rookfall-Windows-x64.exe static/Rookfall/Rookfall.exe 7406080 bytes
+5a142c2c15f80ef70c688daeada2354dca6c243191b1f228605c087f6529a90d
+
+Linux requires glibc 2.29 or newer and OpenGL ES 3.0. All linked libraries
+resolved against the live system tree. The Linux executable reported
+Rookfall 0.23.3 and created a Mesa llvmpipe ES 3.2 context on a virtual X11
+display. Windows uses system DLLs, the Universal CRT and OpenGL 3.3.
+Windows startup and physical GPU behavior were not tested in this check.
+
+The game stores settings and saves in SDL's per-user aridlin/rookfall
+directory, normally under XDG_DATA_HOME or ~/.local/share on Linux and
+%APPDATA% on Windows. The executable directory may be read-only. Set
+ROOKFALL_DISABLE_UPDATES=1 to skip startup updates. New game profiles
+normally enable Balance Data. The live launcher can opt out by writing one
+ASCII zero without a newline to a fresh profile's balance-consent-v1.

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Rookfall",
+    "version": "0.23.3",
+    "filename": "Rookfall/Rookfall.exe",
+    "sha256": "5a142c2c15f80ef70c688daeada2354dca6c243191b1f228605c087f6529a90d"
+  },
+  {
+    "name": "Kalwer",
+    "version": "0.13.13",
+    "filename": "Kalwer/kalwer.exe",
+    "sha256": "b06c7b92a02634a25271848486c26b04c8d88a70b9475012ac42a22844c3d0f2"
+  }
+]

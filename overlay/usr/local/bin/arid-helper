@@ -1,0 +1,116 @@
+#!/usr/bin/python -I
+"""Restricted maintenance operations for the active local recovery session."""
+import sys, subprocess as sp, json, os, re, secrets, datetime, tempfile
+from pathlib import Path
+os.environ.clear()
+os.environ.update(PATH='/usr/bin',LANG='C.UTF-8',HOME='/root')
+os.umask(0o077)
+os.chdir('/')
+boot=Path('/run/arid/device').read_text().strip()
+def run(*a,**kw):
+    return sp.check_output(a,stderr=sp.STDOUT,text=True,errors='replace',**kw).strip()
+def volume(dev):
+    if not re.fullmatch(r'/dev/(sd[a-z]+|vd[a-z]+|nvme\d+n\d+p?|mmcblk\d+p?|dm-)\d*',dev):
+        raise ValueError('Select a local block device.')
+    record=json.loads(run('lsblk','-Jdnpo','PATH,PKNAME,TYPE,FSTYPE,UUID,LABEL,MOUNTPOINTS',dev))['blockdevices'][0]
+    if dev==boot or record['pkname']==boot or record['type'] not in ['disk','part','crypt','lvm']:
+        raise ValueError('The recovery USB and virtual devices are excluded.')
+    if any(record['mountpoints']) or any((Path('/sys/class/block')/Path(dev).name/'holders').iterdir()):
+        raise ValueError('Volume is in use. Unmount it in Disks and try again.')
+    if (run('blkid','-p','-s','TYPE','-o','value',dev) != record['fstype'] or
+        record['fstype'] not in checks):
+        raise ValueError('No supported filesystem found.')
+    return record
+checks={'ntfs':['ntfsfix','-n'],'vfat':['fsck.fat','-n'],'exfat':['fsck.exfat','-n'],
+        'ext2':['e2fsck','-fn'],'ext3':['e2fsck','-fn'],'ext4':['e2fsck','-fn'],
+        'btrfs':['btrfs','check','--readonly'],'xfs':['xfs_repair','-n']}
+def handoff(text):
+    part=boot+('p' if boot[-1].isdigit() else '')+'4'
+    if not Path(part).is_block_device() or run('blkid','-s','LABEL','-o','value',part)!='ARIDLOG':
+        raise ValueError('Write the image to a USB in raw mode for persistent reports.')
+    if run('lsblk','-dnpo','PKNAME',part)!=boot or run('lsblk','-dnpo','MOUNTPOINT',part):
+        raise ValueError('Eject ARIDLOG in Files and retry.')
+    with tempfile.TemporaryDirectory(dir='/run') as directory:
+        run('mount','-t','vfat','-o','nodev,nosuid,noexec,umask=077,flush',part,directory)
+        try:
+            path=Path(directory)
+            stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+            name=stamp+'-'+secrets.token_hex(2)+'.txt'
+            data=text.replace('\r','').replace('\n','\r\n').encode('utf-8-sig')
+            (path/name).write_bytes(data)
+            temp=path/('new-'+name)
+            temp.write_bytes(data)
+            temp.replace(path/'NEXT.txt')
+        finally:
+            run('umount',directory)
+    print('\nSaved  /  ARIDLOG  /  NEXT.txt  +  '+name)
+def check(dev):
+    item=volume(dev)
+    fs=item['fstype']
+    cmd=checks[fs]+[dev]
+    print('Read only   /   '+' '.join(cmd),flush=True)
+    p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,stdin=sp.DEVNULL,text=True,errors='replace')
+    output=p.stdout.strip()[-18000:]
+    print(output,flush=True)
+    status='No errors reported by this check.' if p.returncode==0 else 'Review results before any repair. Exit code '+str(p.returncode)+'.'
+    print('\n'+status,flush=True)
+    label=''.join(c for c in (item['label'] or 'Unlabelled') if c.isprintable())
+    steps=['ARIDLIN  /  RECOVERY','',datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+           f"{dev}   {fs}   {label}   UUID {item['uuid']}",status,'','NEXT STEPS','1. If the disk is failing, image it first. Back up important files.']
+    if fs in ['ntfs','vfat','exfat']:
+        steps+=['2. Boot Windows normally. Match the volume label and size in Disk Management.',
+               '3. Open Recovery.exe on ARIDTOOLS, approve UAC and run read-only CHKDSK on the matching drive.']
+        if fs=='ntfs':
+            steps+=['4. The Linux NTFS probe is limited. If CHKDSK reports errors on a fixed drive, consider Check on restart after backing up.']
+    else:
+        steps+=['2. This is a Linux filesystem. Decline any Windows prompt to format it.',
+                '3. For errors, keep it unmounted and review the report before using the matching Linux repair utility.']
+    steps+=['','CHECK OUTPUT',' '.join(cmd),output,'']
+    try: handoff('\n'.join(steps))
+    except Exception as e: print('USB report unavailable. '+str(e)+' '+getattr(e,'output',''))
+    return p.returncode
+def browse(dev):
+    item=volume(dev)
+    fs=item['fstype']
+    # Use a root-owned path. User-controlled directory names cannot redirect mounts.
+    target=Path('/run/arid-readonly')/Path(dev).name
+    os.umask(0o022)
+    target.mkdir(mode=0o755,parents=True,exist_ok=True)
+    opts={'xfs':',norecovery','ext3':',noload','ext4':',noload','btrfs':',nologreplay',
+          'ntfs':',norecover,uid=1000,gid=1000,umask=077','vfat':',uid=1000,gid=1000,umask=077',
+          'exfat':',uid=1000,gid=1000,umask=077'}.get(fs,'')
+    run('mount','-t','ntfs-3g' if fs=='ntfs' else fs,'-o','ro,nosuid,nodev,noexec'+opts,dev,str(target))
+    print(target)
+def ssh():
+    key=sys.stdin.buffer.read(8193).decode('ascii').strip()
+    if not re.fullmatch(r'(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/=]+(?: [^\n\r]*)?',key):
+        raise ValueError('Choose a single OpenSSH public key (.pub).')
+    public=' '.join(key.split()[:2])+'\n'
+    fingerprint=run('ssh-keygen','-lf','-',input=public)
+    if sp.run(['systemctl','is-active','--quiet','arid-ssh.service']).returncode==0:
+        raise ValueError('Stop the current session first.')
+    Path('/run/arid.authorized').write_text(public)
+    Path('/run/arid.authorized').chmod(0o644)
+    if not Path('/run/arid.host').exists():
+        run('ssh-keygen','-q','-t','ed25519','-N','','-f','/run/arid.host')
+    run('sshd','-t','-f','/etc/ssh/arid.conf')
+    run('systemctl','start','arid-ssh.service')
+    print('SSH enabled for relay until you stop it or restart.\nUser key  '+fingerprint+'\nHost key  '+run('ssh-keygen','-lf','/run/arid.host.pub'))
+def main(args):
+    match args:
+        case ['check',dev]: return check(dev)
+        case ['browse',dev]: browse(dev)
+        case ['ssh-on']: ssh()
+        case ['ssh-off']:
+            run('systemctl','stop','arid-ssh.service')
+            sp.run(['loginctl','terminate-user','relay'],stderr=sp.DEVNULL)
+            Path('/run/arid.authorized').unlink(missing_ok=True)
+            print('SSH stopped.')
+        case _: raise ValueError('Unknown action.')
+try: sys.exit(main(sys.argv[1:]))
+except sp.CalledProcessError as e:
+    print(e.output or str(e))
+    sys.exit(1)
+except (ValueError,OSError) as e:
+    print(e)
+    sys.exit(1)

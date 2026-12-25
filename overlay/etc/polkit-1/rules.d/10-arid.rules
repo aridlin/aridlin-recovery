@@ -1,0 +1,9 @@
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "live" || !subject.local || !subject.active) return;
+    if (action.id.indexOf("org.freedesktop.udisks2.") === 0 ||
+        action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+        action.id === "org.gnome.gparted" || action.id === "org.gsmartcontrol" ||
+        action.id === "org.archlinux.pkexec.gsmartcontrol" ||
+        (action.id === "org.freedesktop.policykit.exec" && action.lookup("program") === "/usr/local/bin/arid-helper"))
+        return polkit.Result.YES;
+});
