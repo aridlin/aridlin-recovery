@@ -150,6 +150,10 @@ def account_layout(console, box):
         ('Session audit',console.accountAudit,'file')
     ),1):
         button = Key(name,action,icon,f'{i:02}',i==1)
+        # Share the available height down to each key's minimum. Otherwise
+        # the outer page scrolls over the last action even at 800 x 600.
+        button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Ignored)
+        button.setMinimumWidth(255)
         button.installEventFilter(guide)
         left.addWidget(button,1)
     right.addWidget(caption('WINDOWS VOLUME',12,leaf))
@@ -185,13 +189,19 @@ def account_layout(console, box):
 
 
 class AccountMenu(PressDialog):
-    def __init__(self, parent, names, volume):
+    def __init__(self, parent, names, volume, selected=None):
         super().__init__(parent)
         self.setWindowTitle('Change account')
         layout = QGridLayout(self)
         layout.setContentsMargins(25,24,31,22)
         layout.setSpacing(10)
-        layout.addWidget(caption('CHANGE ACCOUNT',27,cream,True),0,0,1,2)
+        title=caption('CHANGE ACCOUNT',27,cream,True)
+        layout.addWidget(title,0,0,1,2)
+        if selected:
+            rid,name,state,admin=selected
+            title.setText(title.fontMetrics().elidedText(name,Qt.TextElideMode.ElideRight,530))
+            title.setAccessibleName(name)
+            volume=f'RID {rid}   /   {state.upper()}   /   {"ADMINISTRATORS" if admin else "LOCAL ACCOUNT"}\n{volume}'
         device = caption(volume,13,leaf)
         device.setWordWrap(True)
         layout.addWidget(device,1,0,1,2)
@@ -199,8 +209,12 @@ class AccountMenu(PressDialog):
             layout.addWidget(caption(name),row,0,1,2)
         for i, (name, kind) in enumerate(zip(names, ('power','close','plus','minus'))):
             button = Key(name,lambda n=i:self.done(n+1),kind)
-            button.setMinimumWidth(280)
+            button.setMinimumWidth(min(280,max(196,(parent.width()-84)//2)))
             button.setAutoDefault(False)
+            if selected:
+                # The two actions in each row are opposites.
+                active=state.startswith('enabled') if i<2 else admin
+                button.setEnabled(bool(i%2)==active)
             layout.addWidget(button,3+2*(i//2),i%2)
         cancel = Key('CANCEL',self.reject,'back',mini=True)
         layout.addWidget(cancel,6,0,1,2)

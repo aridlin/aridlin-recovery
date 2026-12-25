@@ -40,6 +40,20 @@ The build runs the following stages.
 4. Build a Limine hybrid ISO. Append ARIDTOOLS and ARIDLOG on MiB boundaries while preserving the MBR boot code and the EFI partition.
 5. Check the partition layout and compare files read back from the finished image with their staged copies. Write the SHA-256 file after verification.
 
+## Private Windows Recovery USB
+
+Install the `7zip` package and supply a trusted local x64 Windows ISO containing `sources/install.wim`. Allow another 12 GiB of working space for extraction and packaging. This build uses the [Windows RE image inside the first Windows image](https://learn.microsoft.com/windows-hardware/manufacture/desktop/add-update-to-winre?view=windows-11). Media with only `install.esd` or split WIM files are unsupported.
+
+```sh
+work=$(mktemp -d)
+ARID_WINDOWS_ISO=/path/to/Windows-x64.iso ./build.sh "$work"
+(cd "$work" && sha256sum -c Aridlin-Recovery-x86_64.iso.sha256)
+```
+
+Keep the resulting ISO and build directory private. The optional build places the Windows loader, BCD, boot files and WinRE on the USB EFI partition alongside Limine. It excludes the full Windows installer. Verification reads the EFI files back from the final image. The normal build requires no Windows media.
+
+Use the writer with a 4 GB or larger USB and boot in x64 UEFI mode for WinRE. The WinRE build omits optical boot entries so firmware sees the disk partitions. For QEMU, attach the image as a raw USB disk and use private, writable OVMF variables for the one-time restart test. Choose **Windows Recovery** manually if firmware variables are unavailable.
+
 ## Editor, shell and writers
 
 Default builds fetch the 47 redistributable plugin revisions from their upstream repositories. For an offline editor build, set `ARID_EDITOR_PLUGINS` to an existing directory of matching Git checkouts before running the build. The image never imports your home directory, private shell files, clipboard, swap or editor history. The [live profile](shell/) and [editor setup](editor/) are maintained in this tree.

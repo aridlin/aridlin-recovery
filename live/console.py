@@ -9,9 +9,11 @@ from instruments import *
 from globe import Globe
 from authorization import AuthorizationDialog
 from accountview import AccountMenu, account_layout
-from results import account_tiles, audit_rows, comparison, report
+from results import AccountTiles, account_tiles, audit_rows, comparison, report
 from pressdialog import PressDialog
+from relay import RelaySwitch
 import fields
+import recovery_boot
 base=Path(__file__).parent
 runtime=Path('/run/arid')
 media=runtime/'disc'
@@ -66,6 +68,8 @@ class Console(Frame):
     def __init__(self):
         super().__init__()
         self.setWindowTitle('Aridlin Recovery')
+        # A visible SSH switch must not force a tiled console to grow.
+        self.setMinimumSize(398,300)
         self.busy=False;self.jobs=[];self.lastpage=0
         area=QApplication.primaryScreen().availableGeometry()
         self.compact=area.height()<700 or area.width()<990
@@ -74,6 +78,10 @@ class Console(Frame):
         head=row(13);self.head=head
         self.brandName=label('ARIDLIN',20,cream,True,True)
         head.addWidget(self.brandName);head.addStretch()
+        self.relay=RelaySwitch(self,helper)
+        head.addWidget(self.relay)
+        self.relay.changed.connect(self.syncRelay)
+        self.relayAction=None
         self.hud=label('',13,leaf,True);head.addWidget(self.hud)
         head.addSpacing(15);self.clock=label('',14,cream,True);head.addWidget(self.clock)
         terminal=Key('SHELL',self.terminal,'terminal',mini=True)
@@ -146,13 +154,10 @@ class Console(Frame):
         self.pad=max(22,min(110,w//18))
         self.layout().setContentsMargins(self.pad,13,self.pad,13)
         self.head.setContentsMargins(max(0,85-self.pad),0,0,0)
-        self.brandName.setVisible(w>=470)
-        self.clock.setVisible(w>=570)
+        self.fitHeader()
+        if hasattr(self,'pageTitle'):self.fitPageTitle()
         self.mode.setVisible(w>=680)
         self.ram.setFixedWidth(64 if w<520 else 128)
-        for button in self.headButtons:
-            button.setFixedWidth(44 if w<630 else 104)
-            button.setText('' if w<630 else button.accessibleName())
         narrow=w<740
         self.splitHome.setDirection(QBoxLayout.Direction.BottomToTop if narrow else QBoxLayout.Direction.LeftToRight)
         self.splitHome.setStretch(0,64 if narrow else 46)
@@ -160,6 +165,18 @@ class Console(Frame):
         self.globe.setVisible(not narrow or h>=660)
         factor=.14 if narrow else .075
         self.title.setFont(font(min(104,max(30,int((w-self.pad*2-18)*factor)),int(h*.097)),True,True))
+    def fitHeader(self):
+        w=self.width()-(206 if self.relay.state!='off' else 0)
+        self.brandName.setVisible(w>=470)
+        self.clock.setVisible(w>=570)
+        self.hud.setVisible(w>=380)
+        for button in self.headButtons:
+            button.setFixedWidth(44 if w<630 else 104)
+            button.setText('' if w<630 else button.accessibleName())
+    def fitPageTitle(self):
+        available=max(492,self.width()-self.pad*2-12)-266
+        size=min(32 if self.compact else 44,int(available/(.68*len(self.pageTitle.text()))))
+        self.pageTitle.setFont(font(max(18,size),True,True))
     def hot(self,f):
         if self.deck.currentIndex()==0:f()
     def updateStats(self):
@@ -171,7 +188,8 @@ class Console(Frame):
         self.clock.setText(time.strftime('%H:%M'))
         self.mode.setText(('UEFI' if Path('/sys/firmware/efi').exists() else 'BIOS')+'   /   '+os.environ.get('XDG_CURRENT_DESKTOP','Linux').upper()+'    ')
         connected=any(x.read_text().strip()=='up' for x in Path('/sys/class/net').glob('*/operstate') if x.parent.name!='lo')
-        self.hud.setText(('SSH  /  ' if Path('/run/arid.authorized').exists() else '')+('LINK UP' if connected else 'OFFLINE'))
+        self.hud.setText('LINK UP' if connected else 'OFFLINE')
+        self.relay.refresh()
     def slide(self,n):
         if n==0:PressReveal(self.deck)
         self.deck.setCurrentIndex(n)
@@ -179,14 +197,16 @@ class Console(Frame):
         if not self.busy and self.deck.currentIndex(): self.slide(0)
     def page(self,heading, *, split=False):
         PressReveal(self.deck)
+        self.relayAction=None
         while self.container.count():
             it=self.container.takeAt(0)
             if it.widget():it.widget().deleteLater()
-        body=QWidget();body.setMinimumWidth(640 if split else 492);self.container.addWidget(body)
+        body=QWidget();body.setMinimumWidth(552 if split else 492);self.container.addWidget(body)
         box=QVBoxLayout(body);box.setContentsMargins(0,0,0,0);box.setSpacing(9 if self.compact else 15)
         top=row()
-        heading_size = min(32 if self.compact else 44,int((self.width()-self.pad*2-266)/(.68*len(heading))))
-        top.addWidget(label(heading.upper(),max(18,heading_size),cream,True,True))
+        self.pageTitle=label(heading.upper(),18,cream,True,True)
+        self.fitPageTitle()
+        top.addWidget(self.pageTitle)
         top.addStretch()
         self.pages.horizontalScrollBar().setValue(0)
         self.pages.verticalScrollBar().setValue(0)
@@ -237,7 +257,7 @@ class Console(Frame):
         if self.busy:return
         self.busyState(True);self.notify(title)
         p=QProcess(self);self.proc=p;p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        renderer={'accounts-list':account_tiles, 'accounts-audit':audit_rows,
+        renderer={'accounts-list':lambda text:account_tiles(text,self.changeAccount), 'accounts-audit':audit_rows,
                   'accounts-verify':comparison}.get(cmd[2]) if len(cmd)>2 and cmd[1]==helper else None
         check=len(cmd)>2 and cmd[1:3]==[helper,'check']
         self.buf=bytearray()
@@ -441,9 +461,21 @@ class Console(Frame):
         self.thread.percent.connect(step);self.thread.result.connect(end);self.thread.start()
     def windows(self):
         box=self.page('Windows tools')
-        note(box,'Boot Windows and open ARIDTOOLS in Explorer. Recovery.exe needs approval from an administrator.')
+        if recovery_boot.available(runtime):
+            box.addWidget(Key('RESTART INTO WINDOWS RECOVERY',self.restartRecovery,'win','',True))
+        note(box,'In Windows, open Recovery.exe on ARIDTOOLS with administrator approval.')
         rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'),('NTFS TOOLS',self.ntfs,'disk'),('OFFLINE ACCOUNTS',self.accounts,'win'))
-        self.instructions('RECOVERY.EXE   /   ARIDTOOLS\nInspect a drive with CHKDSK, request a restart check, reset a local password or promote a local user. A reset can make encrypted files inaccessible.\n\nINSTALL.EXE   /   ARIDTOOLS\nChoose offline installers and any bundled portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\nNEXT.TXT   /   ARIDLOG\nRead the latest follow-up here after a drive check. Dated reports keep earlier results.\n\nLocked out? Use the sign-in recovery options or hold Shift while selecting Restart. Have the BitLocker recovery key ready.')
+        self.instructions(
+            'INPUT & DISPLAY   /   HID.BAT\n'
+            'In Windows Recovery, choose Troubleshoot, then Command Prompt under Advanced options. '
+            'Run G:\\HID.bat using the drive letter of ARIDTOOLS.\n\n'
+            'RECOVERY.EXE   /   ARIDTOOLS\n'
+            'Check a drive, review local accounts or restart into Advanced Startup. '
+            'A password reset can make encrypted files inaccessible.\n\n'
+            'INSTALL.EXE   /   ARIDTOOLS\n'
+            'Choose offline installers and portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\n'
+            'NEXT.TXT   /   ARIDLOG\n'
+            'Read the latest follow-up after a drive check. Dated reports keep earlier results.')
     def accounts(self):
         box=self.page('Offline Windows accounts', split=True)
         account_layout(self,box)
@@ -457,20 +489,28 @@ class Console(Frame):
         if not item or item['fstype']!='ntfs' or any(item['mountpoints']):
             self.notify('Select an unlocked, unmounted Windows NTFS volume.');return None
         return item
-    def changeAccount(self):
+    def changeAccount(self,selected=None):
         item=self.accountVolume()
         if not item:return
+        # Use only the selection from the current inspection. Changing volume
+        # or running another task removes its panel along with the selection.
+        tiles=self.display.currentWidget().findChild(AccountTiles)
+        if selected is not None and (tiles is None or selected!=tiles.selected_user()):return
+        if tiles is not None:selected=tiles.selected_user()
         choices={'Enable account':'enable-account','Disable account':'disable-account',
                  'Add to Administrators':'add-administrator','Remove from Administrators':'remove-administrator'}
-        index=AccountMenu(self,choices,self.vol.currentText()).exec()
+        index=AccountMenu(self,choices,self.vol.currentText(),selected).exec()
         if not index:return
         choice=list(choices)[index-1]
-        rid,ok=QInputDialog.getText(self,'Change account','Account RID in hexadecimal (from List accounts)')
-        if not ok:return
-        try: rid=int(rid.strip(),16)
-        except ValueError:return self.notify('Enter the hexadecimal RID shown in List accounts.')
-        name,ok=QInputDialog.getText(self,'Change account','Account name (exactly as listed)')
-        if not ok:return
+        if selected:
+            rid,name=int(selected[0],16),selected[1]
+        else:
+            rid,ok=QInputDialog.getText(self,'Change account','Account RID in hexadecimal (from List accounts)')
+            if not ok:return
+            try: rid=int(rid.strip(),16)
+            except ValueError:return self.notify('Enter the hexadecimal RID shown in List accounts.')
+            name,ok=QInputDialog.getText(self,'Change account','Account name (exactly as listed)')
+            if not ok:return
         backup=QFileDialog.getExistingDirectory(self,'Select a folder on a separate backup drive','/run/media/live')
         if not backup:return
         detail=(f'{choice} for {name} (RID {rid:08X}) on {item["path"]}. A verified backup will be saved in {backup}. '
@@ -519,18 +559,45 @@ class Console(Frame):
         self.task(['udisksctl','mount','-b',dev,'-o','ro'],'Viewing '+expected+' read only. Unmount in Disks when finished.',lambda _:self.external(sys.executable,str(base/'files.py'),here()))
     def network(self):
         box=self.page('Network & SSH')
-        note(box,'SSH is off by default. Import a trusted public key for the unprivileged relay account until shutdown.')
-        rail(box,('WI-FI',self.wifi,'net'),('CONNECTIONS',lambda:self.external('nm-connection-editor'),'settings'),('START SSH',self.ssh,'play'),('STOP SSH',lambda:self.task(['pkexec',helper,'ssh-off'],'Stopping SSH',lambda _:self.networkStatus()),'close'))
+        self.networkData=None
+        note(box,'SSH access is limited to the live Linux relay account. Rebooting removes the key. Windows stays unchanged.')
+        actions=row()
+        actions.addWidget(Key('WI-FI',self.wifi,'net'))
+        actions.addWidget(Key('CONNECTIONS',lambda:self.external('nm-connection-editor'),'settings'))
+        self.relayAction=Key('',self.toggleRelay)
+        actions.addWidget(self.relayAction)
+        box.addLayout(actions)
+        self.relay.refresh()
+        self.syncRelay()
         self.networkStatus()
+    def toggleRelay(self):
+        if self.relay.state=='off':self.ssh()
+        else:self.relay.stop()
+    def syncRelay(self):
+        self.fitHeader()
+        if self.relayAction is None:return
+        state=self.relay.state
+        button=self.relayAction
+        button.iconName='play' if state=='off' else 'close'
+        button.primary=state!='off'
+        button.setEnabled(state!='stopping')
+        button.setText({'off':'START SSH','authorized':'DISABLE SSH'}.get(state,self.relay.text()))
+        if not self.busy and self.networkData:
+            self.showNetwork()
     def networkStatus(self,notice=''):
+        self.networkData=None
+        self.relay.refresh()
+        self.networkData=(output('nmcli','-t','--escape','yes','-f','DEVICE,TYPE,STATE,CONNECTION','device','status'),
+                          output('ip','-br','address'))
+        self.showNetwork(notice)
+    def showNetwork(self,notice=''):
         from statusviews import NetworkView
-        devices=output('nmcli','-t','--escape','yes','-f','DEVICE,TYPE,STATE,CONNECTION','device','status')
-        addresses=output('ip','-br','address')
-        active=Path('/run/arid.authorized').exists()
-        self.notify('\n\n'.join(filter(None,[notice,devices,addresses,'SSH active' if active else 'SSH off'])))
+        devices,addresses=self.networkData
+        detail=self.relay.details[self.relay.state]
+        self.notify('\n\n'.join(filter(None,[notice,devices,addresses,'Live Linux SSH   /   '+detail])))
         if not notice:
             view=NetworkView()
-            view.load(devices,addresses,active)
+            view.load(devices,addresses,detail)
             self.present(view)
     def wifi(self):
         names=[x for x in output('nmcli','-t','--escape','no','-f','SSID','device','wifi','list').splitlines() if x]
@@ -546,11 +613,31 @@ class Console(Frame):
             with open(path,'rb') as f:key=f.read(8193)
             if len(key)>8192 or not key.startswith((b'ssh-',b'ecdsa-')):raise ValueError('Select a public key.')
             fp=sp.check_output(['ssh-keygen','-lf','-'],input=key,stderr=sp.DEVNULL).decode().strip()
-            if msg('Allow network access?',fp+'\n\nAllow this key to sign in as relay for this boot?'):
-                self.task(['pkexec',helper,'ssh-on'],'Starting SSH',self.networkStatus,key)
+            if msg('Allow live Linux SSH?',fp+'\n\nAllow this key to sign in as relay until you disable SSH or reboot?'):
+                self.task(['pkexec',helper,'ssh-on'],'Starting live Linux SSH',self.networkStatus,key)
         except Exception as err: QMessageBox.warning(self,'Public key',str(err))
     def rook(self): self.external('/usr/local/bin/arid-rookfall')
     def kalwer(self):self.external('/run/arid/disc/Kalwer/kalwer')
+    def restartRecovery(self):
+        if self.busy:return
+        box=PressDialog(self)
+        box.setWindowTitle('Restart into Windows Recovery')
+        layout=QVBoxLayout(box)
+        layout.setContentsMargins(25,26,32,24)
+        layout.setSpacing(14)
+        layout.addWidget(label('WINDOWS RECOVERY',26,cream,True,True))
+        note(layout,'Save your work. Keep this USB connected and have your BitLocker recovery key ready.')
+        note(layout,'Windows Recovery is selected for the next USB boot only. If your PC starts from the internal disk first, choose this USB in the firmware boot menu.')
+        buttons=row()
+        cancel=Key('CANCEL',box.reject,'close')
+        cancel.setDefault(True)
+        cancel.setFocus()
+        buttons.addWidget(cancel)
+        reboot=Key('RESTART NOW',box.accept,'reload')
+        reboot.setAutoDefault(False)
+        buttons.addWidget(reboot)
+        layout.addLayout(buttons)
+        if box.exec():self.external('pkexec',helper,'restart-recovery')
     def power(self):
         if self.busy:return
         box=PressDialog(self)
@@ -560,6 +647,10 @@ class Console(Frame):
         layout.setSpacing(14)
         layout.addWidget(label('END LIVE SESSION',26,cream,True,True))
         layout.addWidget(label('Save your files on another drive before leaving.'))
+        if recovery_boot.available(runtime):
+            recovery=Key('RESTART INTO WINDOWS RECOVERY',lambda:box.done(3),'win')
+            recovery.setAutoDefault(False)
+            layout.addWidget(recovery)
         buttons=row()
         for name,kind,code in [('Restart','reload',1),('Power off','power',2)]:
             button=Key(name,lambda c=code:box.done(c),kind)
@@ -571,6 +662,7 @@ class Console(Frame):
         buttons.addWidget(cancel)
         layout.addLayout(buttons)
         action=box.exec()
+        if action==3:return self.restartRecovery()
         if action in (1,2):self.external('systemctl','reboot' if action==1 else 'poweroff')
     def closeEvent(self,event):
         event.ignore();self.back()

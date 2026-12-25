@@ -119,6 +119,21 @@ Keys sweep once on hover. The field edges respond to focus while the native Qt e
 
 For icons, call `drawicon(painter, "folder", x, y, 20, leaf)`. The artwork is normalized to a 24-unit square. Other examples include `disk`, `usb`, `sd`, `net`, `verify`, `user`, `copy`, `history` and `reload`. Give icon-only buttons accessible names and tooltips.
 
+### Selectable account cards
+
+Pass `AccountTiles` a list of tuples containing a hexadecimal RID string, display name, account state and administrator flag. The selected card keeps its checkmark when focus moves. `selected_user()` returns the tuple or `None` until the user selects a card. Supplying `on_action` adds an **Actions** button to every card and enables Enter on the selected card.
+
+```python
+from results import AccountTiles
+
+cards = AccountTiles(
+    [('000003E9', 'Morgan', 'enabled', False),
+     ('000003EA', 'Workshop', 'disabled', True)],
+    on_action=lambda account: print(account[1]),
+)
+layout.addWidget(cards)
+```
+
 ## Rights and dependencies
 
 The Archivo Black and IBM Plex Mono fonts include their SIL Open Font License 1.1 notices in [archivoblack-OFL.txt](art/archivoblack-OFL.txt) and [ibmplexmono-OFL.txt](art/ibmplexmono-OFL.txt). Preserve the applicable notices when redistributing fonts. Those licenses apply to the fonts. This guide grants no additional rights to the code, artwork, name or other assets. Check the original project's permissions and the terms for your chosen PyQt6, Qt and optional Neovim installations before distributing a derivative.

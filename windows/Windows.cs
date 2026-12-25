@@ -119,6 +119,19 @@ internal static class Windows
         Process.Start(new ProcessStartInfo("ms-settings:recovery") { UseShellExecute = true });
     }
 
+    internal static void RestartRecovery()
+    {
+        // A nonzero timeout would implicitly force applications to close.
+        using (var process = Process.Start(new ProcessStartInfo {
+            FileName = Path.Combine(Environment.SystemDirectory, "shutdown.exe"),
+            Arguments = "/r /o /t 0",
+            UseShellExecute = false, CreateNoWindow = true
+        })) {
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new Win32Exception(process.ExitCode);
+        }
+    }
+
     internal static List<Volume> Volumes()
     {
         var results = new List<Volume>();

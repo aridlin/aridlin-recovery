@@ -135,9 +135,14 @@ internal sealed class PasswordDialog : PressForm
 internal sealed class Recovery : PressForm
 {
     readonly ComboBox disks, users;
-    readonly Button scan, schedule, reset, admin, reload;
+    readonly Button scan, schedule, reset, admin, reload, restart;
     readonly TextBox log;
     readonly Label state;
+    readonly Button disableSsh;
+    readonly Label server, startup;
+    readonly Timer sshTimer = new Timer { Interval = 5000 };
+    Task<SshServer.Status> sshRead;
+    bool disablingSsh;
     bool busy;
 
     internal Recovery() : base("Aridlin Recovery  /  Windows", 812, 558)
@@ -146,26 +151,37 @@ internal sealed class Recovery : PressForm
         LabelAt("RECOVERY", 22, 32, 438, 62, new Font("Arial Black", 32f), Paper);
         var mast = Assembly.GetExecutingAssembly().GetManifestResourceStream("press_mast.png");
         Place(new PictureBox { Image = Image.FromStream(mast) }, 498, 19, 288, 72);
-        Place(new Panel { BackColor = Line }, 26, 108, 760, 1);
-        LabelAt("01   DISK CHECK", 25, 122, 368, 28, Strong, Green);
-        LabelAt("02   LOCAL ACCOUNT", 417, 122, 368, 28, Strong, Green);
+        server = LabelAt("OPENSSH SERVER   /   CHECKING", 42, 105, 350, 24, Strong, Paper);
+        startup = LabelAt("Windows service", 42, 130, 350, 22, Mono, Muted);
+        server.BackColor = startup.BackColor = PanelColor;
+        disableSsh = ActionAt("stop", "DISABLE SSH PERMANENTLY", 418, 99, 368, true);
+        disableSsh.Height = 60;
+        disableSsh.Enabled = false;
+        disableSsh.Click += async (s,e) => await DisableSsh();
+        sshTimer.Tick += async (s,e) => await RefreshSsh();
+        Shown += async (s,e) => { sshTimer.Start(); await RefreshSsh(); };
+        Disposed += (s,e) => sshTimer.Dispose();
+        LabelAt("01   DISK CHECK", 25, 166, 368, 28, Strong, Green);
+        LabelAt("02   LOCAL ACCOUNT", 417, 166, 368, 28, Strong, Green);
 
         disks = Picker(26, "Volume");
-        scan = ActionAt("disc", "RUN READ-ONLY CHKDSK", 26, 202, 368, true);
-        schedule = ActionAt("clock", "CHECK ON RESTART...", 26, 252, 368);
+        scan = ActionAt("disc", "RUN READ-ONLY CHKDSK", 26, 234, 368, true);
+        schedule = ActionAt("clock", "CHECK ON RESTART...", 26, 284, 368);
         users = Picker(418, "Local account");
-        reset = ActionAt("key", "RESET PASSWORD...", 418, 202, 368);
-        admin = ActionAt("user", "MAKE ADMINISTRATOR...", 418, 252, 368);
+        reset = ActionAt("key", "RESET PASSWORD...", 418, 234, 368);
+        admin = ActionAt("user", "MAKE ADMINISTRATOR...", 418, 284, 368);
 
-        state = LabelAt("LOADING", 25, 307, 760, 29, Strong, Green);
+        state = LabelAt("LOADING", 25, 334, 760, 29, Strong, Green);
         log = Place(new TextBox { ReadOnly = true, Multiline = true, WordWrap = true, Font = Mono,
                     ScrollBars = ScrollBars.Vertical, BackColor = PanelColor, ForeColor = Paper,
-                    BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Results" }, 26, 344, 760, 123);
+                    BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Results" }, 26, 368, 760, 103);
 
-        reload = ActionAt("refresh", "REFRESH", 26, 489, 169);
-        var options = ActionAt("settings", "WINDOWS RECOVERY SETTINGS", 418, 489, 368);
-        reload.Click += async (s,e) => await RefreshLists();
+        reload = ActionAt("refresh", "REFRESH", 26, 489, 142);
+        var options = ActionAt("settings", "WINDOWS RECOVERY SETTINGS", 178, 489, 306);
+        restart = ActionAt("launch", "RESTART TO RECOVERY...", 494, 489, 292);
+        reload.Click += async (s,e) => await Task.WhenAll(RefreshSsh(), RefreshLists());
         options.Click += (s,e) => { try { Windows.Settings(); } catch (Exception ex) { Error(ex); } };
+        restart.Click += async (s,e) => await RestartRecovery();
         scan.Click += async (s,e) => await DiskCheck(false);
         schedule.Click += async (s,e) => await DiskCheck(true);
         reset.Click += (s,e) => {
@@ -186,7 +202,7 @@ internal sealed class Recovery : PressForm
         };
         disks.SelectedIndexChanged += (s,e) => UpdateControls();
         users.SelectedIndexChanged += (s,e) => UpdateControls();
-        FormClosing += (s,e) => { if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
+        FormClosing += (s,e) => { if ((busy || disablingSsh) && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
         Shown += async (s,e) => await RefreshLists();
         UpdateControls();
     }
@@ -195,14 +211,89 @@ internal sealed class Recovery : PressForm
     {
         base.OnPaint(e);
         Press.Screen(e.Graphics, Green, 422, 18, 75, 74, true);
-        Press.Screen(e.Graphics, Line, 217, 496, 179, 29, true);
+        using (var fill = new SolidBrush(PanelColor))
+        using (var edge = new Pen(Line))
+        using (var accent = new Pen(server == null ? Paper : server.ForeColor, 3)) {
+            e.Graphics.FillRectangle(fill, 26, 100, 380, 58);
+            e.Graphics.DrawRectangle(edge, 26, 100, 380, 58);
+            e.Graphics.DrawLine(accent, 27, 109, 27, 149);
+            Press.Screen(e.Graphics, Line, 392, 103, 12, 52, true);
+        }
     }
 
     ComboBox Picker(int x, string name)
     {
         return Place(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
                       Font = Mono, BackColor = PanelColor, ForeColor = Paper, AccessibleName = name,
-                      DropDownWidth = 390 }, x, 159, 368, 32);
+                      DropDownWidth = 390 }, x, 196, 368, 32);
+    }
+
+    void ShowSsh(SshServer.Status status)
+    {
+        server.Text = "OPENSSH SERVER  /  " + status.State.ToUpperInvariant();
+        server.ForeColor = status.Running ? Green : Paper;
+        startup.Text = status.Installed ? "Startup  /  " +
+            (status.StartMode == "Auto" ? "Automatic" : status.StartMode) : "No Windows SSH service to disable";
+        startup.AccessibleDescription = null;
+        disableSsh.Enabled = status.CanDisable;
+        Invalidate();
+    }
+
+    async Task RefreshSsh()
+    {
+        if (IsDisposed || sshRead != null || disablingSsh) return;
+        var read = sshRead = Task.Run(SshServer.Read);
+        try {
+            var status = await read;
+            if (!IsDisposed && sshRead == read) ShowSsh(status);
+        } catch (Exception ex) {
+            if (IsDisposed || sshRead != read) return;
+            server.Text = "OPENSSH SERVER  /  UNKNOWN";
+            server.ForeColor = Paper;
+            startup.Text = "Check Windows Services or retry";
+            startup.AccessibleDescription = ex.Message;
+            disableSsh.Enabled = false;
+            Invalidate();
+        } finally { if (sshRead == read) sshRead = null; }
+    }
+
+    async Task DisableSsh()
+    {
+        if (disablingSsh || !Confirm("Stop Windows OpenSSH Server on this PC and disable it across restarts? " +
+            "This affects all users and may interrupt remote access. An administrator can re-enable it later.")) return;
+        disablingSsh = true;
+        UpdateControls();
+        sshRead = null;  // Ignore any delayed poll from before the disable request.
+        disableSsh.Enabled = false;
+        server.Text = "OPENSSH SERVER  /  DISABLING";
+        startup.Text = "Checking service and startup mode…";
+        try {
+            var status = await Task.Run(SshServer.Disable);
+            if (!IsDisposed) ShowSsh(status);
+        } catch (Exception ex) {
+            if (IsDisposed) return;
+            MessageBox.Show(this, ex.Message, "Could not verify SSH shutdown", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        } finally {
+            disablingSsh = false;
+            if (!IsDisposed) UpdateControls();
+            await RefreshSsh();
+        }
+    }
+
+    async Task RestartRecovery()
+    {
+        if (busy || disablingSsh || !Confirm("Restart this PC now into Windows Recovery (Advanced startup)?\r\n\r\n" +
+            "Save your work first. If the drive is encrypted, have your BitLocker recovery key ready.")) return;
+        SetBusy(true);
+        Enabled = false;
+        try {
+            await Task.Run(Windows.RestartRecovery);
+            if (!IsDisposed) Report("RESTART REQUESTED", "Choose Troubleshoot in Windows Advanced startup.");
+        } catch (Exception ex) {
+            if (!IsDisposed) Error(ex);
+        } finally {
+            if (!IsDisposed) { Enabled = true; SetBusy(false); }
+        }
     }
 
     bool Confirm(string message)
@@ -216,6 +307,7 @@ internal sealed class Recovery : PressForm
     void UpdateControls()
     {
         reload.Enabled = !busy;
+        restart.Enabled = !busy && !disablingSsh;
         disks.Enabled = !busy && disks.Items.Count > 0;
         users.Enabled = !busy && users.Items.Count > 0;
         scan.Enabled = !busy && disks.SelectedItem is Volume;

@@ -21,6 +21,15 @@ cp art/*.png art/*.svg art/*.txt "$o/opt/arid/art/"
 cp art/*.ttf "$o/usr/share/fonts/TTF/"
 cp art/press_ground.png "$iso/boot/press.png"
 cp boot/limine.conf "$iso/limine.conf"
+boot=(-b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table
+      --efi-boot boot/limine/limine-uefi-cd.bin -efi-boot-part --efi-boot-image)
+if [[ -d "$d/winre" ]]; then
+    # Give Windows a real disk partition. Firmware that probes El Torito
+    # first can otherwise hide the FAT filesystem containing the BCD.
+    python3 -B tools/winre.py --esp "$d"
+    boot=(-efi-boot-part "$d/winre-esp.img")
+    cat boot/winre.conf >> "$iso/limine.conf"
+fi
 install -m 755 boot/init "$d/ram/init"
 if [[ -f windows/Recovery.exe ]]; then
     mkdir -p "$iso/Windows"
@@ -28,7 +37,8 @@ if [[ -f windows/Recovery.exe ]]; then
     if [[ -f windows/README.txt ]]; then cp windows/README.txt "$iso/Windows/"; fi
 fi
 (cd "$d/ram"; find . -print0 | cpio --quiet --null -o -H newc --owner 0:0 | zstd -q -T4 -6 -o "$iso/boot/live.img" -f)
-xorriso -as mkisofs -quiet -o "$d/Aridlin-Recovery-x86_64.iso" -V ARIDREC -R -r -J -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus -apm-block-size 2048 --efi-boot boot/limine/limine-uefi-cd.bin -efi-boot-part --efi-boot-image --protective-msdos-label "$iso"
+xorriso -as mkisofs -quiet -o "$d/Aridlin-Recovery-x86_64.iso" -V ARIDREC -R -r -J \
+    -hfsplus -apm-block-size 2048 "${boot[@]}" --protective-msdos-label "$iso"
 limine bios-install "$d/Aridlin-Recovery-x86_64.iso"
 ls -lh "$d/Aridlin-Recovery-x86_64.iso"
 python3 tools/volumes.py "$d"

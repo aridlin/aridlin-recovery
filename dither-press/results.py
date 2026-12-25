@@ -2,13 +2,13 @@
 import html
 import json
 import re
-from PyQt6.QtCore import Qt, QSize, QEvent
+from PyQt6.QtCore import Qt, QSize, QEvent, QItemSelectionModel, pyqtSignal
 from PyQt6.QtGui import QColor, QPen, QPainter
 from PyQt6.QtWidgets import (QFrame, QLabel, QListView, QListWidget, QListWidgetItem,
-                             QScrollArea, QStyledItemDelegate, QVBoxLayout, QWidget)
+                             QScrollArea, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 from fields import frame
 from dumbass import contours
-from instruments import bg, cream, dark, drawicon, font, leaf, line, mint, poly
+from instruments import Key, bg, cream, dark, drawicon, font, leaf, line, mint, poly
 
 ACCOUNT = re.compile(r'([0-9A-F]{8})   (.+)   /   ((?:enabled|disabled)(?:; locked)?(?:; online-linked markers)?)(   /   Administrators)?')
 
@@ -56,45 +56,73 @@ class TilePainter(QStyledItemDelegate):
         p.save()
         p.translate(option.rect.topLeft())
         w,h = option.rect.width()-7,option.rect.height()-7
-        hot = index == self.parent().currentIndex() and self.parent().hasFocus()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
+        hot = focused or bool(option.state & QStyle.StateFlag.State_MouseOver)
         enabled = state.startswith('enabled')
         tint = leaf if enabled else mint
         ink = QColor(tint)
-        p.setPen(QPen(QColor(leaf if hot else line)))
-        p.setBrush(QColor('#0d3921' if hot else dark))
-        p.drawPolygon(poly([(0,0),(w-17,0),(w,17),(w,h),(0,h)]))
-        p.fillRect(0,0,4,h,ink)
-        p.setOpacity(.9 if enabled else .35)
-        p.drawPixmap(4,1,contours(55,h-1,tint,int(rid,16)%17*.29))
-        p.setOpacity(1)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(bg))
-        p.drawPolygon(poly([(9,14),(51,14),(51,49),(43,57),(9,57)]))
-        p.setFont(font(24,True,True))
-        p.setPen(ink)
-        p.drawText(9,14,42,43,Qt.AlignmentFlag.AlignCenter,name[:1].upper())
-        drawicon(p,'verify' if admin else 'user',19,65,21,cream)
+        p.setPen(QPen(QColor(cream if focused else leaf if hot or selected else line), 2 if selected else 1))
+        p.setBrush(QColor('#11472a' if selected else '#0d3921' if hot else dark))
+        p.drawPolygon(poly([(1,1),(w-17,1),(w-1,17),(w-1,h-1),(1,h-1)]))
+        p.fillRect(1,1,4,h-2,QColor(leaf) if selected else ink)
+        if selected:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(leaf))
+            p.drawPolygon(poly([(w-39,2),(w-18,2),(w-2,18),(w-2,32),(w-32,32),(w-39,25)]))
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(QColor(bg),3))
+            p.drawPolyline(poly([(w-30,17),(w-25,22),(w-15,12)]))
+            p.setRenderHint(QPainter.RenderHint.Antialiasing,False)
+        # Keep the full RID clear of the action button in a narrow split.
+        x = 12
+        if w >= 248:
+            p.setOpacity(.9 if enabled else .35)
+            p.drawPixmap(5,2,contours(54,h-4,tint,int(rid,16)%17*.29))
+            p.setOpacity(1)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(leaf if selected else bg))
+            p.drawPolygon(poly([(9,14),(51,14),(51,49),(43,57),(9,57)]))
+            p.setFont(font(24,True,True))
+            p.setPen(QColor(bg) if selected else ink)
+            p.drawText(9,14,42,43,Qt.AlignmentFlag.AlignCenter,name[:1].upper())
+            drawicon(p,'verify' if admin else 'user',19,65,21,cream)
+            x = 69
         p.setPen(QColor(cream))
         p.setFont(font(18,True,True))
-        p.drawText(71,24,p.fontMetrics().elidedText(name,Qt.TextElideMode.ElideRight,w-84))
+        p.drawText(x,24,p.fontMetrics().elidedText(name,Qt.TextElideMode.ElideRight,w-x-44))
         p.setFont(font(12,True))
         p.setPen(ink)
-        p.drawText(71,44,'Administrators' if admin else 'Local account')
-        p.setPen(QColor(mint))
-        p.drawText(71,63,'RID   '+rid)
+        p.drawText(x,44,'Administrators' if admin else 'Local account')
         flags = state.split('; ')
         p.setFont(font(11,True))
         p.setPen(QColor('#ffb6a9' if 'locked' in flags else tint))
-        p.drawText(71,83,'  /  '.join(x.upper() for x in flags if not x.startswith('online')))
+        p.drawText(x,63,'  /  '.join(flag.upper() for flag in flags if not flag.startswith('online')))
         if 'online-linked markers' in flags:
-            p.drawText(71,99,'ONLINE-LINKED MARKERS')
+            p.drawText(x,79,'ONLINE-LINKED MARKERS')
+        p.setPen(QColor(mint))
+        if self.parent().actions_enabled:
+            p.drawText(x,h-28,'RID')
+            p.setFont(font(12,True))
+            p.drawText(x,h-12,rid)
+        else:
+            p.drawText(x,98,'RID   '+rid)
         p.restore()
 
 
 class AccountTiles(QListWidget):
-    def __init__(self,users):
+    actionRequested = pyqtSignal(tuple)
+
+    def __init__(self,users,on_action=None):
         super().__init__()
         self.setAccessibleName('Local accounts')
+        self.setMinimumWidth(220)
+        self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.setMouseTracking(True)
+        self.actions_enabled = on_action is not None
+        if self.actions_enabled:
+            self.actionRequested.connect(on_action)
+            self.setAccessibleDescription('Select an account with Space or the arrow keys. Press Enter for actions.')
         self.setViewMode(QListView.ViewMode.IconMode)
         self.setMovement(QListView.Movement.Static)
         self.setResizeMode(QListView.ResizeMode.Adjust)
@@ -112,16 +140,45 @@ class AccountTiles(QListWidget):
             item.setData(Qt.ItemDataRole.AccessibleTextRole,desc)
             item.setToolTip("<p>"+html.escape(desc)+"</p>")
             self.addItem(item)
+            if self.actions_enabled:
+                # Use a real button so assistive tools can identify the action and its account.
+                button = Key('ACTIONS',lambda target=item: self._activate(target),'settings',mini=True)
+                button.setAccessibleName(f'Actions for {name}, RID {rid}')
+                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                button.setFixedSize(104,36)
+                holder = QWidget()
+                holder.setMouseTracking(True)
+                layout = QVBoxLayout(holder)
+                layout.setContentsMargins(0,0,14,14)
+                layout.addWidget(button,0,Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
+                self.setItemWidget(item,holder)
+
+    def selected_user(self):
+        chosen = self.selectedItems()
+        return chosen[0].data(Qt.ItemDataRole.UserRole) if chosen else None
+
+    def _activate(self,item):
+        self.setCurrentItem(item,QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self.setFocus()
+        self.actionRequested.emit(self.selected_user())
+
+    def keyPressEvent(self,event):
+        if self.actions_enabled and event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):
+            item = self.currentItem()
+            if item and item.isSelected() and not event.isAutoRepeat():
+                self._activate(item)
+            return
+        super().keyPressEvent(event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         width = self.viewport().width()-4
-        size = QSize(max(1,width//max(1,width//257)),114)
+        size = QSize(max(1,width//max(1,width//257)),140 if self.actions_enabled else 114)
         if self.gridSize()!=size:
             self.setGridSize(size)
 
 
-def account_tiles(text):
+def account_tiles(text,on_action=None):
     parsed = parse_accounts(text)
     if not parsed:
         return None
@@ -132,7 +189,7 @@ def account_tiles(text):
     layout.addWidget(label(total,leaf,15))
     if warning:
         layout.addWidget(label(warning.replace('\n',' '),'#ffd0bd',12))
-    layout.addWidget(AccountTiles(users) if users else label('No local accounts found.'),1)
+    layout.addWidget(AccountTiles(users,on_action) if users else label('No local accounts found.'),1)
     return panel
 
 

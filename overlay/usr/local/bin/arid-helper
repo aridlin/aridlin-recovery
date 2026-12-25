@@ -1,6 +1,6 @@
 #!/usr/bin/python -I
 """Restricted maintenance operations for the active local recovery session."""
-import sys, subprocess as sp, json, os, re, secrets, datetime, tempfile
+import sys, subprocess as sp, json, os, re, secrets, datetime, tempfile, fcntl, time
 from pathlib import Path
 os.environ.clear()
 os.environ.update(PATH='/usr/bin',LANG='C.UTF-8',HOME='/root')
@@ -195,21 +195,76 @@ def accounts_change(dev, rollback=False):
             print('Keep this backup on the external volume for rollback.')
     except (transaction.TransactionError,backup.BackupError,audit.AuditError) as e:
         raise ValueError(str(e)) from e
-def ssh():
-    key=sys.stdin.buffer.read(8193).decode('ascii').strip()
+SSH_UNIT='arid-ssh.service'
+SSH_KEY=Path('/run/arid.authorized')
+SSH_PENDING=Path('/run/arid.ssh-stopping')
+
+def ssh_stopped():
+    return run('systemctl','show','-p','ActiveState','--value',SSH_UNIT,timeout=5) in ('inactive','failed')
+
+def revoke_ssh():
+    # Keep a visible retry action until the listener and relay processes are gone.
+    errors=[]
+    try: SSH_PENDING.touch()
+    except OSError: pass  # A full /run must not prevent revocation.
+    try: SSH_KEY.unlink(missing_ok=True)
+    except OSError: errors.append('Could not remove the public key.')
+
+    # Attempt both even if one fails. logind can report no such user when
+    # nobody connected, so verify the resulting state rather than its exit code.
+    for cmd in (('systemctl','stop',SSH_UNIT),('loginctl','terminate-user','relay')):
+        try: run(*cmd,timeout=10)
+        except (OSError,sp.SubprocessError): pass
+    try:
+        if not ssh_stopped(): errors.append('The SSH service has not stopped.')
+    except (OSError,sp.SubprocessError):
+        errors.append('Could not verify the SSH service stopped.')
+    try:
+        # PAM sessions can outlive sshd's service cgroup and close asynchronously.
+        for _ in range(25):
+            status=sp.run(['pgrep','-u','relay'],stdout=sp.DEVNULL,timeout=2).returncode
+            if status!=0: break
+            time.sleep(.1)
+        if status==0: errors.append('Relay processes are still running.')
+        elif status!=1: errors.append('Could not check relay processes.')
+    except (OSError,sp.SubprocessError):
+        errors.append('Could not check relay processes.')
+    if errors:
+        SSH_PENDING.touch()
+        raise ValueError(' '.join(errors)+' Retry disabling SSH or restart the live system.')
+    SSH_PENDING.unlink(missing_ok=True)
+
+def ssh(enable):
+    # Never hold the lock while waiting for input. A stop waits for a start
+    # already in progress, while a start cannot queue behind a stop.
+    key=sys.stdin.buffer.read(8193).decode('ascii').strip() if enable else ''
+    with Path('/run/arid.ssh-lock').open('a') as lock:
+        try: fcntl.flock(lock,fcntl.LOCK_EX | (fcntl.LOCK_NB if enable else 0))
+        except BlockingIOError: raise ValueError('SSH is already changing. Try again later.')
+        if enable: return start_ssh(key)
+        revoke_ssh()
+        print('Live Linux SSH disabled. Key removed and relay sessions closed.')
+
+def start_ssh(key):
     if not re.fullmatch(r'(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/=]+(?: [^\n\r]*)?',key):
         raise ValueError('Choose a single OpenSSH public key (.pub).')
     public=' '.join(key.split()[:2])+'\n'
-    fingerprint=run('ssh-keygen','-lf','-',input=public)
-    if sp.run(['systemctl','is-active','--quiet','arid-ssh.service']).returncode==0:
+    fingerprint=run('ssh-keygen','-lf','-',input=public,timeout=5)
+    if SSH_PENDING.exists() or SSH_KEY.exists() or not ssh_stopped():
         raise ValueError('Stop the current session first.')
-    Path('/run/arid.authorized').write_text(public)
-    Path('/run/arid.authorized').chmod(0o644)
     if not Path('/run/arid.host').exists():
-        run('ssh-keygen','-q','-t','ed25519','-N','','-f','/run/arid.host')
-    run('sshd','-t','-f','/etc/ssh/arid.conf')
-    run('systemctl','start','arid-ssh.service')
-    print('SSH enabled for relay until you stop it or restart.\nUser key  '+fingerprint+'\nHost key  '+run('ssh-keygen','-lf','/run/arid.host.pub'))
+        run('ssh-keygen','-q','-t','ed25519','-N','','-f','/run/arid.host',timeout=5)
+    run('sshd','-t','-f','/etc/ssh/arid.conf',timeout=5)
+    host=run('ssh-keygen','-lf','/run/arid.host.pub',timeout=5)
+    try:
+        SSH_KEY.write_text(public)
+        SSH_KEY.chmod(0o644)
+        run('systemctl','start',SSH_UNIT,timeout=15)
+        run('systemctl','is-active','--quiet',SSH_UNIT,timeout=5)
+    except (OSError,sp.SubprocessError):
+        revoke_ssh()
+        raise
+    print('Live Linux SSH enabled for relay until you stop it or restart.\nUser key  '+fingerprint+'\nHost key  '+host)
 def main(args):
     match args:
         case ['check',dev]: return check(dev)
@@ -228,16 +283,19 @@ def main(args):
         case ['accounts-verify',dev]: accounts_verify(dev)
         case ['accounts-change',dev]: accounts_change(dev)
         case ['accounts-rollback',dev]: accounts_change(dev,True)
-        case ['ssh-on']: ssh()
-        case ['ssh-off']:
-            run('systemctl','stop','arid-ssh.service')
-            sp.run(['loginctl','terminate-user','relay'],stderr=sp.DEVNULL)
-            Path('/run/arid.authorized').unlink(missing_ok=True)
-            print('SSH stopped.')
+        case ['restart-recovery']:
+            sys.path.insert(0,'/opt/arid')
+            from recovery_boot import restart
+            restart(Path('/run/arid'),run)
+        case ['ssh-on']: ssh(True)
+        case ['ssh-off']: ssh(False)
         case _: raise ValueError('Unknown action.')
 try: sys.exit(main(sys.argv[1:]))
 except sp.CalledProcessError as e:
     print(e.output or str(e))
+    sys.exit(1)
+except sp.TimeoutExpired:
+    print('The system did not respond in time. Check the current status before retrying.')
     sys.exit(1)
 except (ValueError,OSError) as e:
     print(e)

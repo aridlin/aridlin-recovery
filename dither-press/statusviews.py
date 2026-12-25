@@ -182,7 +182,8 @@ class NetworkView(Snapshot):
             links.append((name,ident or '—',state.upper()))
             for addr in ips:
                 assigned.append((name,addr,'IPv6' if ':' in addr else 'IPv4'))
-        self.display(('net','SSH access','ENABLED   /   relay' if active else 'DISABLED'), [
+        detail = active if isinstance(active,str) else ('ENABLED   /   relay' if active else 'DISABLED')
+        self.display(('net','Linux SSH',detail), [
             ('net','INTERFACES',links),
             ('net','IP ADDRESSES',assigned),
         ])

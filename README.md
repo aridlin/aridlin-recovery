@@ -2,7 +2,7 @@
 
 Boot a PC from USB, check a drive, copy files and carry the results back into Windows. Aridlin Recovery pairs a live Arch Linux desktop with two FAT32 volumes that Windows can read.
 
-[Downloads](https://github.com/aridlin/aridlin-recovery/releases/latest) · [Watch the tour](https://github.com/aridlin/aridlin-recovery/releases/download/v0.2.0/Aridlin-Recovery-Tour.mp4) · [Dither Press UI kit](dither-press/) · [Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
+[Downloads](https://github.com/aridlin/aridlin-recovery/releases/latest) · [Watch the tour](https://github.com/aridlin/aridlin-recovery/releases/latest/download/Aridlin-Recovery-Tour.mp4) · [Dither Press UI kit](dither-press/) · [Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
 
 ![Aridlin Recovery running in a UEFI virtual machine](docs/desktop.png)
 
@@ -36,7 +36,7 @@ Choose the USB stick in the one-time boot menu. The image supports x64 UEFI and 
 | 1 | Drive check | Checks an unmounted NTFS, ext2/3/4, FAT, exFAT, XFS or Btrfs volume read-only and optionally saves the latest report, a dated report or both. |
 | 2 | Files & imaging | Opens Aridlin Files, GNOME Disks or GParted to copy data, image a drive or review partitions. |
 | 3 | Hardware | Lists devices, opens GSmartControl and verifies the compressed Linux system image. |
-| 4 | Network & SSH | Configures networking and accepts a trusted public key for a temporary, unprivileged SSH session. |
+| 4 | Network & SSH | Configures networking and accepts a trusted public key for the unprivileged live Linux account. |
 | 5 | Windows tools | Opens the tools or reports volume and shows the steps to follow in Windows. |
 
 **Shell** opens a tiled Ghostty window with Zsh. Use Ctrl+Alt+T in the console or Files, or Super+Return in Hyprland. Super+arrows changes focus and Super+J changes the split. From a file pane, **Shell here** starts in its directory. The border responds to the text cursor. Foot and XTerm are fallback terminals for displays that cannot start Ghostty. See the [shell profile](shell/) and [offline Neovim plugins and keys](editor/).
@@ -61,9 +61,23 @@ Start in **Drive check → NTFS tools** or **Windows tools → NTFS tools**. Cho
 
 **Journal recovery can discard pending changes. Discarding hibernation permanently loses the saved Windows session.** Either can take effect before replacement finishes, even if a later step fails. Each needs separate confirmation. This operation does not guarantee that the disk is clean or Windows will boot. Use [CHKDSK](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkdsk) in Windows afterward. See the [NTFS driver options](https://manpages.debian.org/unstable/ntfs-3g/ntfs-3g.8.en.html) for the risks.
 
+### Restart into Windows Recovery
+
+The [optional WinRE build](BUILD.md#private-windows-recovery-usb) includes Microsoft recovery tools from your own x64 Windows installation media. Use a 4 GB or larger USB stick and write the full image with the writer. Public downloads omit the Microsoft image.
+
+On x64 UEFI, choose **Windows Recovery** at the USB boot menu or **Restart into Windows Recovery** under **Power** or **Windows tools**. Save your work and keep the BitLocker recovery key handy. Leave the USB connected and select it again if the firmware starts the internal drive first. The selection applies to one USB boot. It leaves the installed Windows boot configuration and firmware boot order alone.
+
+If input stops after sign-in, choose a keyboard layout and open **Troubleshoot → Advanced options → Command Prompt**. Run `diskpart`, then `list volume` and `exit`. Use the drive letter beside ARIDTOOLS to run `G:\HID.bat` (replace G as needed). The read-only menu shows recent device installation activity, third-party driver packages, and steps for Safe Mode and System Restore. It works without a Windows login or network connection. Encrypted volumes may need to be unlocked first.
+
+For the PC's own [Windows Recovery Environment](https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-recovery-environment), hold Shift while selecting **Restart** at the sign-in screen. From a working desktop, **Restart to Recovery** in Recovery.exe requests [Advanced startup](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/shutdown) after confirmation.
+
 ### Offline accounts
 
-Account tiles show name, RID, group and state. **Details** exposes the underlying diagnostic output when available.
+Choose **List accounts**, then select a card with the mouse or arrow keys. A checkmark shows the selected account. **Actions** on a card or Enter opens its account and group controls with the name and RID filled in. Already applied actions are disabled. **Change account** also uses the selected card. Switching volumes or rescanning clears the selection. **Details** shows the inspection output.
+
+| Select an account | Review its actions |
+| --- | --- |
+| ![Sample offline accounts with Workshop selected](docs/account-cards.png) | ![Workshop account actions with unavailable options dimmed](docs/account-actions.png) |
 
 Windows tools also has an experimental **Offline accounts** view. It lists
 local account names and local Administrators membership from an unlocked,
@@ -87,7 +101,7 @@ installation containing important data. Password clearing is not exposed here.
 
 If a drive appears to be failing, image it to a healthy drive before repeated checks. Use **Open read only** for source files. The live desktop runs in RAM. Copy recovered data to another drive before powering off.
 
-SSH starts disabled. The live account for remote access is `relay`. Compare the displayed host fingerprint before connecting. Stop SSH from the console or restart to end access.
+SSH starts disabled on each live boot. Compare the displayed host fingerprint before connecting as `relay`. **SSH ON / DISABLE** in the console header revokes the key and closes relay sessions, even during a disk check. If the console cannot verify shutdown, use **Retry SSH stop** or restart. Rebooting discards the grant. This access never carries over into Windows.
 
 Press **Esc** to return to the console. In Hyprland, **Super+E** opens Files, **Super+C** closes the active utility and **Alt+Shift** switches between Polish and US keyboard layouts. The [Rookfall and Kalwer launchers](docs/desktop-with-addons.png) appear when the [local add-ons](BUILD.md#optional-local-programs) are present.
 
@@ -101,6 +115,8 @@ Leave the USB connected and boot the internal drive. If Explorer offers to forma
 ### Windows recovery
 
 Run `Recovery.exe` from a signed-in Windows desktop and approve the administrator prompt. The Linux NTFS probe is limited. Use [CHKDSK](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkdsk) for a full Windows check. A restart check runs if Windows finds the selected fixed NTFS volume marked dirty.
+
+While `Recovery.exe` is open it shows the local Windows OpenSSH Server service and startup mode. **Disable SSH permanently** asks for confirmation, stops the service and verifies that startup is disabled. This affects everyone using that service. It stays off across restarts unless an administrator or policy changes the setting. The button leaves keys, firewall rules and other SSH servers alone. Existing connections may survive. The companion does not install a server, change sign-in or start automatically.
 
 Administrators can reset an enabled local user's password or add that user to Administrators. Resetting a password may make EFS files, certificates and saved credentials inaccessible. Read the [account recovery notes](windows/README.txt) first.
 
@@ -116,7 +132,9 @@ Administrators can reset an enabled local user's password or add that user to Ad
 
 The reference image booted under QEMU/KVM with emulated USB, UEFI, legacy BIOS and basic graphics. Testing used disposable ext4 and NTFS volumes, a temporary SSH key and the report volume. Hardware compatibility depends on the available drivers. The image includes Mesa and open Intel, AMD and NVIDIA Nouveau drivers.
 
-The [tour](https://github.com/aridlin/aridlin-recovery/releases/download/v0.2.0/Aridlin-Recovery-Tour.mp4) uses disposable files, sample disks and accounts. Destructive actions are previews. The NTFS tests used disposable filesystems with dirty and hibernation markers. A successful byte comparison on these test volumes does not establish that a real Windows installation will boot.
+The [tour](https://github.com/aridlin/aridlin-recovery/releases/latest/download/Aridlin-Recovery-Tour.mp4) was recorded with 0.2.0 using disposable files, sample disks and accounts. Destructive actions are previews. The NTFS tests used disposable filesystems with dirty and hibernation markers. A successful byte comparison on these test volumes does not establish that a real Windows installation will boot.
+
+In a disposable UEFI VM, the optional WinRE build restarted into Windows Recovery, ran `HID.bat` against the offline Windows installation and returned to Aridlin on the next boot. Selecting an account and opening its action menu were tested without applying account changes.
 
 The Windows interfaces were previewed under Mono with sample data. The Linux writer was exercised on an emulated USB drive. Physical media, native Windows writing and the Windows follow-up batch file still require testing. The unsigned programs target x64 Windows 10 and 11 with .NET Framework 4.7.2 or newer. Account changes, CHKDSK, firmware restarts, UAC, app installations and drive-letter assignment still need Windows testing.
 
