@@ -1,6 +1,6 @@
 hl.monitor({output="",mode="preferred",position="auto",scale="auto"})
 hl.config({
-  general = { gaps_in=5, gaps_out=12, border_size=2, resize_on_border=true,
+  general = { layout="dwindle", gaps_in=5, gaps_out=10, border_size=2, resize_on_border=true,
     col={ active_border="rgba(86ee76ff)", inactive_border="rgba(176138ff)" } },
   decoration={rounding=0, shadow={enabled=false}, blur={enabled=false}},
   animations={enabled=true},
@@ -17,10 +17,18 @@ hl.window_rule({name="utilities",match={class="(?i)^(thunar|.*gparted.*|.*diskut
 hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/local/bin/arid-desk")
 end)
-hl.bind("SUPER + E",hl.dsp.exec_cmd("thunar"))
+hl.bind("SUPER + E",hl.dsp.exec_cmd("python /opt/arid/files.py"))
 hl.bind("SUPER + C",hl.dsp.window.close())
 hl.bind("SUPER + Space",hl.dsp.window.float({action="toggle"}))
 hl.bind("ALT + Tab",hl.dsp.window.cycle_next())
 hl.bind("SUPER + mouse:272",hl.dsp.window.drag(),{mouse=true})
 hl.bind("SUPER + mouse:273",hl.dsp.window.resize(),{mouse=true})
 hl.bind("ALT + Space",hl.dsp.exec_cmd("/run/arid/disc/Kalwer/kalwer"))
+hl.bind("SUPER + Return",hl.dsp.exec_cmd("python -I /opt/arid/terminal.py"))
+
+-- Windows share the work area. Leave confirmation dialogs floating.
+hl.window_rule({name="tile-desktop",match={class="(?i)^(aridconsole|aridfiles|com[.]mitchellh[.]ghostty|foot|xterm)$"},suppress_event="maximize"})
+hl.bind("SUPER + J",hl.dsp.layout("togglesplit"))
+for _,direction in ipairs({"left","right","up","down"}) do
+    hl.bind("SUPER + "..direction,hl.dsp.focus({direction=direction}))
+end

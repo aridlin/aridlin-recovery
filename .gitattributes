@@ -10,3 +10,4 @@ overlay/home/live/.bash_profile text eol=lf
 art/*-OFL.txt -text -whitespace
 windows/apps/licenses/* -text -whitespace
 windows/README.txt -text -whitespace
+dither-press/art/*-OFL.txt -text -whitespace

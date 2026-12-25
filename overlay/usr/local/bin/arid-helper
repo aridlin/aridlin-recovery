@@ -24,26 +24,57 @@ def volume(dev):
 checks={'ntfs':['ntfsfix','-n'],'vfat':['fsck.fat','-n'],'exfat':['fsck.exfat','-n'],
         'ext2':['e2fsck','-fn'],'ext3':['e2fsck','-fn'],'ext4':['e2fsck','-fn'],
         'btrfs':['btrfs','check','--readonly'],'xfs':['xfs_repair','-n']}
-def handoff(text):
+def handoff(files):
     part=boot+('p' if boot[-1].isdigit() else '')+'4'
     if not Path(part).is_block_device() or run('blkid','-s','LABEL','-o','value',part)!='ARIDLOG':
         raise ValueError('Write the image to a USB in raw mode for persistent reports.')
     if run('lsblk','-dnpo','PKNAME',part)!=boot or run('lsblk','-dnpo','MOUNTPOINT',part):
-        raise ValueError('Eject ARIDLOG in Files and retry.')
+        raise ValueError('Unmount ARIDLOG in Disks and retry.')
     with tempfile.TemporaryDirectory(dir='/run') as directory:
         run('mount','-t','vfat','-o','nodev,nosuid,noexec,umask=077,flush',part,directory)
         try:
             path=Path(directory)
-            stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-            name=stamp+'-'+secrets.token_hex(2)+'.txt'
-            data=text.replace('\r','').replace('\n','\r\n').encode('utf-8-sig')
-            (path/name).write_bytes(data)
-            temp=path/('new-'+name)
-            temp.write_bytes(data)
-            temp.replace(path/'NEXT.txt')
+            for name,data in files.items():
+                with tempfile.NamedTemporaryFile(dir=path,delete=False) as tmp:
+                    tmp.write(data)
+                    tmp.flush()
+                    os.fsync(tmp.fileno())
+                temp=Path(tmp.name)
+                try:
+                    if temp.read_bytes()!=data:
+                        raise ValueError('USB verification failed.')
+                    temp.replace(path/name)
+                finally:
+                    temp.unlink(missing_ok=True)
         finally:
             run('umount',directory)
-    print('\nSaved  /  ARIDLOG  /  NEXT.txt  +  '+name)
+    print('\nSaved  /  ARIDLOG  /  '+'  +  '.join(files))
+
+
+def prepare(action,dev):
+    sys.path.insert(0,'/opt/arid')
+    from ntfs_repair import status
+    item=volume(dev)
+    if item['fstype']!='ntfs' or not item.get('uuid'):
+        raise ValueError('Select an unlocked NTFS partition.')
+    observed=status(item,run)
+    if action=='ntfs-status':
+        print(json.dumps(observed))
+        return
+    from followup import render
+    req=json.loads(sys.stdin.buffer.read(4096))
+    if not isinstance(req,dict) or req.get('state')!=observed:
+        raise ValueError('Volume changed. Inspect it again.')
+    settings={k:req.get(k) for k in ('repair','scan','shutdown')}
+    if not all(type(v) is bool for v in settings.values()) or not any(settings.values()):
+        raise ValueError('Select at least one Windows action.')
+    if settings['repair'] and not observed['dirty']:
+        raise ValueError('No dirty flag. Reconfigure the script.')
+    data=render(Path('/opt/arid/Prepare-NTFS.bat').read_text(),serial=observed['uuid'],**settings)
+    handoff({'Prepare-NTFS.bat':data})
+
+
+
 def check(dev):
     item=volume(dev)
     fs=item['fstype']
@@ -66,7 +97,19 @@ def check(dev):
         steps+=['2. This is a Linux filesystem. Decline any Windows prompt to format it.',
                 '3. For errors, keep it unmounted and review the report before using the matching Linux repair utility.']
     steps+=['','CHECK OUTPUT',' '.join(cmd),output,'']
-    try: handoff('\n'.join(steps))
+    options=json.loads(sys.stdin.buffer.read(256) or b'{}')
+    if not isinstance(options,dict):raise ValueError('Invalid report options.')
+    files={}
+    data='\r\n'.join(steps).replace('\r\r','\r').encode('utf-8-sig')
+    if options.get('latest') is True:
+        files['NEXT.txt']=data
+    if options.get('archive') is True:
+        stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+        files[stamp+'-'+secrets.token_hex(2)+'.txt']=data
+    if not files:
+        print('Session only. No USB report requested.')
+        return p.returncode
+    try: handoff(files)
     except Exception as e: print('USB report unavailable. '+str(e)+' '+getattr(e,'output',''))
     return p.returncode
 def browse(dev):
@@ -171,6 +214,11 @@ def main(args):
     match args:
         case ['check',dev]: return check(dev)
         case ['browse',dev]: browse(dev)
+        case ['ntfs-status' | 'ntfs-bat',dev]: prepare(args[0],dev)
+        case ['ntfs-inspect' | 'ntfs-repair',dev]:
+            sys.path.insert(0,'/opt/arid')
+            from ntfs_repair import dispatch
+            dispatch(args[0],dev,volume,run,sys.stdin.buffer)
         case ['accounts-audit']:
             sys.path.insert(0,'/opt/arid')
             from offline.inspection import LOG

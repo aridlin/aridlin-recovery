@@ -1,0 +1,37 @@
+# Aridlin Recovery / Dither Press
+font-family = JetBrainsMono Nerd Font
+font-family = IBM Plex Mono
+font-size = 12
+background = #031c10
+foreground = #f4f1d9
+selection-background = #86ee76
+selection-foreground = #031c10
+cursor-color = #86ee76
+cursor-text = #031c10
+cursor-style = block
+cursor-style-blink = false
+shell-integration-features = no-cursor
+window-padding-x = 17
+window-padding-y = 35, 14
+window-padding-balance = false
+gtk-titlebar = false
+
+palette = 0=#092c1a
+palette = 1=#ff8372
+palette = 2=#86ee76
+palette = 3=#efc28b
+palette = 4=#8ebfe9
+palette = 5=#dbade5
+palette = 6=#69d9bb
+palette = 7=#d7e3cd
+palette = 8=#89ab91
+palette = 9=#ffa699
+palette = 10=#b2ff97
+palette = 11=#ffdfac
+palette = 12=#b4dbff
+palette = 13=#f5c5ee
+palette = 14=#91f5d6
+palette = 15=#f4f1d9
+
+custom-shader = press-warp.glsl
+custom-shader-animation = true

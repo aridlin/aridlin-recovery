@@ -11,7 +11,7 @@ internal sealed class OnlinePicker : Form {
     readonly List<CheckBox> apps=new List<CheckBox>();
     readonly Panel appPanel=new Panel();
     readonly Label status=new Label();
-    readonly Button install=new Button(), close=new Button();
+    readonly Button install=new PressButton("install"), close=new PressButton("close");
     bool busy;
     static readonly string[,] Catalog={
         {"Google Chrome", "Google.Chrome"}, {"Brave", "Brave.Brave"},
@@ -21,16 +21,23 @@ internal sealed class OnlinePicker : Form {
         {"PowerToys", "Microsoft.PowerToys"}, {"Spotify", "Spotify.Spotify"},
         {"Zoom", "Zoom.Zoom"}, {"Audacity", "Audacity.Audacity"}
     };
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        Press.Frame(e.Graphics,ClientSize);
+    }
     internal OnlinePicker() {
+        Padding=new Padding(11,5,11,6);
+        DoubleBuffered=true;
         Text="Aridlin  /  More apps"; BackColor=Print.Ink; ForeColor=Print.Paper;
         Font=Print.Strong; StartPosition=FormStartPosition.CenterParent; ShowIcon=false;
         MinimumSize=new Size(650,520); Size=new Size(700,570);
         var title=new Label{Text="MORE APPS ONLINE",Font=Print.Heavy,ForeColor=Print.Green,Dock=DockStyle.Top,Height=55,Padding=new Padding(20,14,0,0)};
+        title.Paint+=(s,e)=>Press.Screen(e.Graphics,Print.Green,title.Width-188,11,166,32,true);
         var note=new Label{Text="Connect to Wi-Fi or Ethernet. Installs use Windows Package Manager (WinGet) and publisher installers.",Dock=DockStyle.Top,Height=52,Padding=new Padding(20,4,20,0),ForeColor=Print.Muted};
         appPanel.Dock=DockStyle.Fill;
         var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=6,BackColor=Print.Panel};
         for(int i=0;i<Catalog.GetLength(0);i++) {
-            var item=new CheckBox{Text=Catalog[i,0],Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,ForeColor=Print.Paper,Padding=new Padding(12,0,0,0)};
+            var item=new QuietSwitch{Text=Catalog[i,0],AccessibleName=Catalog[i,0],Dock=DockStyle.Fill,Padding=new Padding(12,0,0,0)};
             item.FlatAppearance.BorderColor=Print.Green;apps.Add(item);grid.Controls.Add(item,i%2,i/2);
         }
         for(int i=0;i<2;i++)grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));

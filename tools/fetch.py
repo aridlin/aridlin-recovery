@@ -36,6 +36,12 @@ with concurrent.futures.ThreadPoolExecutor(7) as pool:
     files=list(pool.map(get,targets.splitlines()))
 print('Verified',len(files),'package hashes and signatures',flush=True)
 (work/'files').write_text(''.join(f'{f}\n' for f in files))
+# Keep runtime dotfiles. In particular Ghostty and Zsh both require them.
+exclude = ['.BUILDINFO','.PKGINFO','.MTREE','.INSTALL','.CHANGELOG',
+           'usr/share/man','usr/share/doc','usr/share/gtk-doc','usr/include',
+           'usr/share/i18n','usr/share/info']
 for dest in files:
-    subprocess.run(['bsdtar','-xp','--no-same-owner','--no-xattrs','--exclude','.*','--exclude','usr/share/man','--exclude','usr/share/doc','--exclude','usr/share/gtk-doc','--exclude','usr/include','--exclude','usr/share/i18n','--exclude','usr/share/info','-f',dest,'-C',work/'root'],check=True)
+    subprocess.run(['bsdtar','-xp','--no-same-owner','--no-xattrs',
+                    *('--exclude='+path for path in exclude),
+                    '-f',dest,'-C',work/'root'],check=True)
 print('Extracted',flush=True)

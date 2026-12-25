@@ -31,6 +31,24 @@ for path in required:
         assert hashlib.file_digest(proc.stdout,'sha256').hexdigest()==digest(d/'iso'/path),path
         assert proc.wait()==0
     print(path,'verified')
+root=d/'root'
+for required_config in ['usr/share/ghostty/shell-integration/zsh/.zshenv',
+                        'usr/share/zsh/plugins/zsh-syntax-highlighting/.version',
+                        'usr/share/zsh/plugins/zsh-syntax-highlighting/.revision-hash']:
+    assert (root/required_config).is_file()
+    assert sp.check_output(['unsquashfs','-cat',d/'iso/boot/arid.sfs',required_config])==(root/required_config).read_bytes()
+bundle=root/'opt/arid-editor'
+plugins=(bundle/'plugins.lock').read_text().splitlines()
+assert len(plugins) in (47,49)
+assert all((bundle/'plugins'/entry.split()[0]).is_dir() for entry in plugins)
+assert not list(bundle.rglob('.git'))
+assert not list(bundle.rglob('*.key'))
+assert all((root/'usr/bin'/binary).is_file() for binary in ['ghostty','zsh','nvim','foot','xterm'])
+home=d/'ram/overlay/home/live'
+assert (home/'.zshrc').is_file() and (home/'.config/ghostty/press-warp.glsl').is_file()
+assert not any((home/name).exists() for name in ['.ssh','.zsh_history','.bash_history','.local','.cache'])
+assert not (d/'dynamic/Prepare-NTFS.bat').exists()
+print(len(plugins),'offline editor plugins, terminal and initial dynamic volume verified')
 assert not (d/'ram/overlay/opt/debug.sh').exists()
 assert not list((d/'ram').rglob('*.key'))
 assert not list((d/'ram').rglob('debug.service'))

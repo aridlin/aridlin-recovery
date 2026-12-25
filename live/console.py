@@ -1,13 +1,17 @@
 #!/usr/bin/python
 import sys, os, time, subprocess as sp, json, hashlib, shutil
 from pathlib import Path
-from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QHBoxLayout,QVBoxLayout,QStackedWidget,
-    QPlainTextEdit,QComboBox,QMessageBox,QFileDialog,QInputDialog,QLineEdit,QGraphicsOpacityEffect)
+from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QHBoxLayout,QBoxLayout,QScrollArea,QFrame,QVBoxLayout,QStackedWidget,
+    QPlainTextEdit,QComboBox,QMessageBox,QFileDialog,QInputDialog,QLineEdit)
 from PyQt6.QtGui import QFontDatabase,QShortcut,QKeySequence,QPixmap
-from PyQt6.QtCore import QProcess,QThread,pyqtSignal,QPropertyAnimation,QEasingCurve
+from PyQt6.QtCore import QProcess,QThread,pyqtSignal
 from instruments import *
 from globe import Globe
 from authorization import AuthorizationDialog
+from accountview import AccountMenu, account_layout
+from results import account_tiles, audit_rows, comparison, report
+from pressdialog import PressDialog
+import fields
 base=Path(__file__).parent
 runtime=Path('/run/arid')
 media=runtime/'disc'
@@ -67,11 +71,21 @@ class Console(Frame):
         self.compact=area.height()<700 or area.width()<990
         self.pad=max(32,min(110,area.width()//18))
         shell=QVBoxLayout(self); shell.setContentsMargins(self.pad,13,self.pad,13);shell.setSpacing(0)
-        head=row(13);head.addSpacing(max(0,85-self.pad))
-        head.addWidget(label('ARIDLIN',20,cream,True,True));head.addStretch()
+        head=row(13);self.head=head
+        self.brandName=label('ARIDLIN',20,cream,True,True)
+        head.addWidget(self.brandName);head.addStretch()
         self.hud=label('',13,leaf,True);head.addWidget(self.hud)
         head.addSpacing(15);self.clock=label('',14,cream,True);head.addWidget(self.clock)
+        terminal=Key('SHELL',self.terminal,'terminal',mini=True)
+        terminal.setFixedWidth(104)
+        terminal.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        head.addWidget(terminal)
+        QShortcut(QKeySequence('Ctrl+Alt+T'),self,activated=self.terminal)
         power=Key('POWER',self.power,'power',mini=True);power.setFocusPolicy(Qt.FocusPolicy.TabFocus);power.setFixedWidth(104);head.addWidget(power)
+        self.headButtons = [terminal,power]
+        for button in self.headButtons:
+            button.setAccessibleName(button.text())
+            button.setToolTip(button.text().title())
         shell.addLayout(head);shell.addSpacing(24)
         self.deck=QStackedWidget();shell.addWidget(self.deck,1)
         self.home=QWidget();self.deck.addWidget(self.home)
@@ -101,7 +115,8 @@ class Console(Frame):
             rail(nav,*extras)
         nav.addStretch(1)
         right=QVBoxLayout();layout.addLayout(right,54)
-        right.addWidget(Globe(),1)
+        self.globe=Globe();right.addWidget(self.globe,1)
+        self.splitHome=layout
         shell.addSpacing(37)
         foot=row(14);foot.addWidget(label('RAM',12,mint,True))
         self.ram=Meter();self.ram.setFixedWidth(128);foot.addWidget(self.ram)
@@ -109,18 +124,42 @@ class Console(Frame):
         self.mode=label('',12,mint);foot.addWidget(self.mode)
         self.uptime=label('',12,leaf,True);foot.addWidget(self.uptime)
         shell.addLayout(foot);shell.addSpacing(5)
-        self.detail=QWidget();self.deck.addWidget(self.detail)
+        self.detail=QWidget()
+        self.pages=QScrollArea()
+        self.pages.setFrameShape(QFrame.Shape.NoFrame)
+        self.pages.setWidgetResizable(True)
+        self.pages.setStyleSheet('QScrollArea {border:0; padding:0; background:transparent}')
+        self.pages.setWidget(self.detail)
+        self.detail.setAutoFillBackground(False)
+        self.deck.addWidget(self.pages)
         self.container=QVBoxLayout(self.detail);self.container.setContentsMargins(0,14,0,4)
         self.container.setSpacing(10)
-        self.anim=QPropertyAnimation(self.deck,b'pos',self)
         self.timer=QTimer(self);self.timer.timeout.connect(self.updateStats);self.timer.start(2000)
         self.updateStats()
         QShortcut(QKeySequence('Escape'),self,activated=self.back)
         QShortcut(QKeySequence('Alt+Left'),self,activated=self.back)
     def resizeEvent(self,e):
         super().resizeEvent(e)
-        if hasattr(self,'title'):
-            self.title.setFont(font(min(104,max(34,int((self.width()-self.pad*2-18)*.075)),int(self.height()*.097)),True,True))
+        if not hasattr(self,'splitHome'):return
+        w,h=self.width(),self.height()
+        self.compact=w<990 or h<700
+        self.pad=max(22,min(110,w//18))
+        self.layout().setContentsMargins(self.pad,13,self.pad,13)
+        self.head.setContentsMargins(max(0,85-self.pad),0,0,0)
+        self.brandName.setVisible(w>=470)
+        self.clock.setVisible(w>=570)
+        self.mode.setVisible(w>=680)
+        self.ram.setFixedWidth(64 if w<520 else 128)
+        for button in self.headButtons:
+            button.setFixedWidth(44 if w<630 else 104)
+            button.setText('' if w<630 else button.accessibleName())
+        narrow=w<740
+        self.splitHome.setDirection(QBoxLayout.Direction.BottomToTop if narrow else QBoxLayout.Direction.LeftToRight)
+        self.splitHome.setStretch(0,64 if narrow else 46)
+        self.splitHome.setStretch(1,36 if narrow else 54)
+        self.globe.setVisible(not narrow or h>=660)
+        factor=.14 if narrow else .075
+        self.title.setFont(font(min(104,max(30,int((w-self.pad*2-18)*factor)),int(h*.097)),True,True))
     def hot(self,f):
         if self.deck.currentIndex()==0:f()
     def updateStats(self):
@@ -134,57 +173,104 @@ class Console(Frame):
         connected=any(x.read_text().strip()=='up' for x in Path('/sys/class/net').glob('*/operstate') if x.parent.name!='lo')
         self.hud.setText(('SSH  /  ' if Path('/run/arid.authorized').exists() else '')+('LINK UP' if connected else 'OFFLINE'))
     def slide(self,n):
-        self.anim.stop();self.deck.setCurrentIndex(n)
-        pos=self.layout().itemAt(2).geometry().topLeft()
-        self.anim.setDuration(205);self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.anim.setStartValue(pos+type(pos)(40 if n else -40,0));self.anim.setEndValue(pos);self.anim.start()
+        if n==0:PressReveal(self.deck)
+        self.deck.setCurrentIndex(n)
     def back(self):
         if not self.busy and self.deck.currentIndex(): self.slide(0)
-    def page(self,heading):
+    def page(self,heading, *, split=False):
+        PressReveal(self.deck)
         while self.container.count():
             it=self.container.takeAt(0)
             if it.widget():it.widget().deleteLater()
-        body=QWidget();self.container.addWidget(body)
+        body=QWidget();body.setMinimumWidth(640 if split else 492);self.container.addWidget(body)
         box=QVBoxLayout(body);box.setContentsMargins(0,0,0,0);box.setSpacing(9 if self.compact else 15)
-        top=row();top.addWidget(label(heading.upper(),32 if self.compact else 44,cream,True,True))
+        top=row()
+        heading_size = min(32 if self.compact else 44,int((self.width()-self.pad*2-266)/(.68*len(heading))))
+        top.addWidget(label(heading.upper(),max(18,heading_size),cream,True,True))
         top.addStretch()
+        self.pages.horizontalScrollBar().setValue(0)
+        self.pages.verticalScrollBar().setValue(0)
+        self.details=Key('DETAILS',self.toggleDetails,'file',mini=True)
+        self.details.setFixedWidth(122)
+        self.details.hide()
+        top.addWidget(self.details)
         back=Key('BACK',self.back,'back',mini=True);back.setFixedWidth(105);top.addWidget(back)
         box.addLayout(top)
         controls=QWidget();self.control=controls
         group=QVBoxLayout(controls);group.setContentsMargins(0,0,0,0);group.setSpacing(9 if self.compact else 15)
-        box.addWidget(controls)
-        self.bar=Meter();box.addWidget(self.bar)
-        self.readout=QPlainTextEdit();self.readout.setReadOnly(True);self.readout.setMaximumBlockCount(400)
-        box.addWidget(self.readout,1)
+        box.addWidget(controls, int(split))
+        self.bar=Meter()
+        self.readout=QPlainTextEdit();self.readout.setReadOnly(True);self.readout.setMaximumBlockCount(0 if split else 400)
+        self.display=QStackedWidget()
+        self.display.addWidget(self.readout)
+        if not split:
+            box.addWidget(self.bar)
+            box.addWidget(self.display,1)
         self.slide(1)
         back.setFocus()
         return group
     def busyState(self,on):
         self.busy=on;self.control.setEnabled(not on);self.bar.set(-1 if on else 0)
     def notify(self,t):
+        self.details.hide()
+        if self.display.count()>1:
+            view=self.display.widget(1)
+            self.display.removeWidget(view)
+            view.deleteLater()
         self.readout.setPlainText(t)
+    def present(self,view):
+        if view is None:return
+        if self.display.count()>1:
+            previous=self.display.widget(1)
+            self.display.removeWidget(previous)
+            previous.deleteLater()
+        self.display.addWidget(view)
+        self.display.setCurrentWidget(view)
+        self.details.setText('DETAILS')
+        self.details.show()
+    def toggleDetails(self):
+        raw=self.display.currentIndex()==1
+        self.display.setCurrentIndex(0 if raw else 1)
+        self.details.setText('OVERVIEW' if raw else 'DETAILS')
+
     def task(self,cmd,title,callback=None,data=None):
         if self.busy:return
         self.busyState(True);self.notify(title)
         p=QProcess(self);self.proc=p;p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        self.buf=''
+        renderer={'accounts-list':account_tiles, 'accounts-audit':audit_rows,
+                  'accounts-verify':comparison}.get(cmd[2]) if len(cmd)>2 and cmd[1]==helper else None
+        check=len(cmd)>2 and cmd[1:3]==[helper,'check']
+        self.buf=bytearray()
         def output_ready():
-            self.buf+=bytes(p.readAllStandardOutput()).decode(errors='replace')
-            self.notify(title+'\n\n'+self.buf)
+            self.buf.extend(bytes(p.readAllStandardOutput()))
+            if renderer or check or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect')):return
+            self.notify(title+'\n\n'+self.buf.decode(errors='replace'))
             self.readout.verticalScrollBar().setValue(self.readout.verticalScrollBar().maximum())
         def done(code,status):
+            output_ready()
             self.busyState(False)
-            if code==0 and status==QProcess.ExitStatus.NormalExit:
+            text=self.buf.decode(errors='replace').strip()
+            self.notify(title+'\n\n'+text)
+            ok=code==0 and status==QProcess.ExitStatus.NormalExit
+            if check and status==QProcess.ExitStatus.NormalExit and text.startswith('Read only   /   '):
+                from checkview import CheckView
+                self.present(CheckView(text))
+            if ok:
                 self.bar.set(1)
-                if callback:callback(self.buf.strip())
+                if renderer:self.present(renderer(text))
+                if callback:callback(text)
             else:self.readout.appendPlainText('Review the result above. Exit code '+str(code))
         def error(err):
             if err==QProcess.ProcessError.FailedToStart:
                 self.busyState(False);self.notify(p.errorString())
         p.readyReadStandardOutput.connect(output_ready);p.finished.connect(done);p.errorOccurred.connect(error)
         p.start(cmd[0],cmd[1:])
-        if data:p.write(data)
+        if data is not None:p.write(data)
         p.closeWriteChannel()
+    def terminal(self):
+        from terminal import open_shell
+        open_shell(self,Path.home())
+
     def external(self,*args):
         p=QProcess(self);self.jobs.append(p)
         p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -197,41 +283,133 @@ class Console(Frame):
         p.finished.connect(finished);p.start(args[0],list(args[1:]))
     def disks(self):
         box=self.page('Drive check')
-        note(box,'Select an unmounted volume. The check reads the source and saves results to ARIDLOG on the USB.')
+        from ntfs_ui import toggle
+        options=row()
+        options.addWidget(label('ARIDLOG',13,leaf,True))
+        self.latest=toggle('Update NEXT.txt')
+        self.archive=toggle('Save dated report')
+        options.addWidget(self.latest)
+        options.addWidget(self.archive)
+        options.addStretch()
+        options.addWidget(Key('NTFS TOOLS',self.ntfs,'win',mini=True))
+        box.addLayout(options)
         choose=row();self.vol=QComboBox();self.vol.setMinimumWidth(120);self.vol.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         choose.addWidget(self.vol,1);refresh=Key('RESCAN',self.rescan,'reload',mini=True);refresh.setFixedWidth(116);choose.addWidget(refresh);box.addLayout(choose)
         rail(box,('CHECK VOLUME',self.inspect,'verify','',True),('OPEN READ ONLY',self.browse,'folder'),('DISKS',lambda:self.external('gnome-disks'),'disk'))
         self.vol.currentIndexChanged.connect(self.explain);self.rescan()
     def rescan(self):
         accounts=self.vol.property('accountsOnly')
+        ntfs=self.vol.property('ntfsOnly')
         self.vol.clear()
         if not (runtime/'device').is_file():return self.notify('Boot the recovery USB to inspect drives.')
         boot=(runtime/'device').read_text().strip()
         items=json.loads(output('lsblk','-Jlp','-o','PATH,TYPE,FSTYPE,LABEL,SIZE,PKNAME,MOUNTPOINTS') or '{}')
         for d in items.get('blockdevices',[]):
             if d['path']==boot or d['pkname']==boot or d['type'] not in ['disk','part','crypt','lvm']:continue
-            if accounts and (d['fstype']!='ntfs' or any(d['mountpoints'])):continue
+            if (accounts or ntfs) and (d['fstype']!='ntfs' or any(d['mountpoints'])):continue
             if d['fstype'] not in ('ntfs','ext2','ext3','ext4','vfat','exfat','btrfs','xfs'):continue
             self.vol.addItem('    '.join([d['path'],d['label'] or 'Untitled',d['fstype'].upper(),d['size']])+('   MOUNTED' if any(d['mountpoints']) else ''),d)
+        if ntfs:return self.ntfsHint()
         if accounts:
-            return self.notify('List accounts before choosing an operation. Changes require a fully shut down Windows installation and a separate backup drive.' if self.vol.count() else 'No available Windows volume. Unlock BitLocker or unmount the NTFS volume in Disks, then rescan.')
+            return self.accountHint()
         self.explain()
     def explain(self):
         d=self.vol.currentData()
         if not d:return self.notify('No supported volumes found. Use Disks to inspect partition tables or unlock encrypted volumes, then rescan.')
         if any(d['mountpoints']):return self.notify('Unmount this volume in Disks before checking it, then rescan.')
-        self.notify(('The NTFS probe checks basic consistency. Run CHKDSK in Windows for a complete check.' if d['fstype']=='ntfs' else 'Ready for a read-only '+d['fstype'].upper()+' filesystem check.')+'\n\nIf the disk is failing, make an image before checking it.')
+        self.present(report([
+            ('READ ONLY   /   '+d['fstype'].upper(), 'The NTFS probe checks basic consistency. Run CHKDSK in Windows for a complete check.' if d['fstype']=='ntfs' else 'Ready for a read-only filesystem check.',leaf),
+            ('BEFORE CHECKING','If the disk is failing, make an image first.',cream),
+            ('ARIDLOG','Select the reports to save to USB. Leave both unchecked for a session-only check.',mint)
+        ]))
+        self.details.hide()
+    def ntfs(self):
+        from ntfs_repair import TARGETS
+        box=self.page('NTFS tools')
+        pick=row()
+        self.vol=QComboBox()
+        self.vol.setProperty('ntfsOnly',True)
+        self.vol.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.vol.setAccessibleName('NTFS volume')
+        pick.addWidget(self.vol,1)
+        pick.addWidget(Key('RESCAN',self.rescan,'reload',mini=True))
+        pick.addWidget(Key('WINDOWS BAT',self.prepareWindows,'usb'))
+        box.addLayout(pick)
+        pick=row()
+        self.bootFile=QComboBox()
+        self.bootFile.addItems(TARGETS)
+        self.bootFile.setAccessibleName('Windows boot file')
+        pick.addWidget(self.bootFile,1)
+        pick.addWidget(Key('INSPECT FILE',self.reviewBoot,'verify'))
+        box.addLayout(pick)
+        self.vol.currentIndexChanged.connect(self.ntfsHint)
+        self.bootFile.currentIndexChanged.connect(self.ntfsHint)
+        self.rescan()
+    def ntfsHint(self):
+        if not self.vol.currentData():
+            return self.notify('Select an unlocked, unmounted NTFS volume. Use Disks to unmount it, then rescan.')
+        self.instructions('WINDOWS BAT   /   ARIDLOG\nIf Windows starts, configure a script for this volume. Run it from the USB in Windows to check the disk and request a full shutdown.\n\nOFFLINE REPAIR   /   ORIGINAL VOLUME\nInspect the selected boot file before choosing its replacement. The original is saved alongside it with a .bak suffix. Image the drive first if it may be failing.\n\nSAVED SESSION\nRecovering an unclean volume can discard pending changes. Discarding hibernation loses the saved Windows session.')
+    def prepareWindows(self):
+        from ntfs_ui import FollowupSheet
+        dev=self.accountVolume()
+        if not dev:return
+        def configure(text):
+            try:state=json.loads(text)
+            except ValueError:return
+            sheet=FollowupSheet(self,state)
+            self.ntfsHint()
+            if sheet.exec():
+                request=json.dumps(dict(state=state,**sheet.choices())).encode()
+                self.task(['pkexec',helper,'ntfs-bat',dev['path']],'Writing Windows follow-up',
+                          lambda _:self.present(report([('ARIDLOG   /   Prepare-NTFS.bat','Run as administrator in the selected Windows installation.',leaf)])),request)
+        self.task(['pkexec',helper,'ntfs-status',dev['path']],'Checking NTFS state',configure)
+    def reviewBoot(self):
+        from ntfs_ui import SourceSheet,accept_risk
+        dev=self.accountVolume()
+        if not dev:return
+        def reviewed(text):
+            try:review=json.loads(text)
+            except ValueError:return
+            self.present(report([('ORIGINAL FILE',review['name'],leaf),('SHA-256',review['old'],mint),
+                                 ('NTFS','Dirty flag set' if review['dirty'] else 'Dirty flag clear',mint),
+                                 ('SESSION',review['sleep'],mint)]))
+            sheet=SourceSheet(self,review)
+            if not sheet.exec():return
+            dirty=review['dirty'] or review['unclean']
+            discard=review['discard']
+            if dirty and not accept_risk(self,'Unclean NTFS volume',
+                'NTFS recovery may clear the Windows journal. Pending changes can be lost and files can become inconsistent, even if the replacement fails. Run CHKDSK in Windows afterward.','ALLOW RECOVERY'):return
+            if discard and not accept_risk(self,'Hibernated Windows',
+                'Continuing deletes the hibernation file. Unsaved work and the entire saved session will be permanently lost, even if the repair fails.','DISCARD SESSION'):return
+            summary=f"Replace {review['name']} on {review['path']} in place. The existing file will be backed up as .bak. A wrong file can prevent Windows from starting."
+            if not AuthorizationDialog(self,summary).exec():return
+            request=dict(review=review,name=review['name'],recover=dirty,discard=discard,new=sheet.sha)
+            payload=json.dumps(request).encode()+b'\n'+sheet.data
+            self.task(['pkexec',helper,'ntfs-repair',dev['path']],'Replacing boot file',
+                      lambda _:self.present(report([('VERIFIED',review['name'],leaf),('BACKUP',review['name']+'.bak',mint),
+                                                     ('NEXT','Run CHKDSK in Windows to check the volume.',cream)])),payload)
+        self.task(['pkexec',helper,'ntfs-inspect',dev['path']],'Inspecting boot file',reviewed,
+                  json.dumps(dict(name=self.bootFile.currentText())).encode()+b'\n')
     def inspect(self):
         d=self.vol.currentData()
-        if d:self.task(['pkexec',helper,'check',d['path']],'Checking   /   '+d['path'])
+        if d:self.task(['pkexec',helper,'check',d['path']],'Checking   /   '+d['path'],
+                       data=json.dumps(dict(latest=self.latest.isChecked(),archive=self.archive.isChecked())).encode())
     def browse(self):
         d=self.vol.currentData()
-        if d:self.task(['pkexec',helper,'browse',d['path']],'Mounting read only',lambda out:self.external('thunar',out.splitlines()[-1]))
+        if d:self.task(['pkexec',helper,'browse',d['path']],'Mounting read only',lambda out:self.external(sys.executable,str(base/'files.py'),out.splitlines()[-1]))
+    def instructions(self,text):
+        self.notify(text)
+        blocks=[]
+        for section in text.split('\n\n'):
+            title,_,detail=section.partition('\n')
+            blocks.append((title,detail,leaf if detail else mint))
+        self.present(report(blocks))
+        self.details.hide()
     def files(self):
         box=self.page('Files & imaging')
         note(box,'To copy from a source without writing to it, choose Drive check and Open read only first.')
-        rail(box,('FILES',lambda:self.external('thunar'),'folder','',True),('DISK IMAGES',lambda:self.external('gnome-disks'),'disk'),('GPARTED',self.partitionEditor,'chip'))
-        self.notify('FILES\nCopy recovered files to a different physical disk. The live home folder is cleared on shutdown.\n\nDISK IMAGES\nSelect the source in Disks and choose Create Disk Image from the drive menu. Use a different drive for the image.\n\nGPARTED\nReview the target and pending operations before applying partition changes.')
+        rail(box,('FILES',lambda:self.external(sys.executable,str(base/'files.py')),'folder','',True),('DISK IMAGES',lambda:self.external('gnome-disks'),'disk'),('GPARTED',self.partitionEditor,'chip'))
+        self.instructions('FILES\nCopy recovered files to a different physical disk. The live home folder is cleared on shutdown.\n\nDISK IMAGES\nSelect the source in Disks and choose Create Disk Image from the drive menu. Use a different drive for the image.\n\nGPARTED\nReview the target and pending operations before applying partition changes.')
     def partitionEditor(self):
         boot=(runtime/"device").read_text().strip()
         disks=[s.split()[0] for s in output("lsblk","-dnpo","PATH,TYPE").splitlines() if s.endswith("disk") and s.split()[0]!=boot]
@@ -242,31 +420,38 @@ class Console(Frame):
         rail(box,('DRIVE HEALTH',lambda:self.external('/usr/local/bin/arid-smart'),'disk'),('VERIFY LIVE IMAGE',self.verify,'verify'),('REFRESH',self.inventory,'reload'))
         self.inventory()
     def inventory(self):
-        lines=output('lspci').splitlines()
-        self.notify('KERNEL   '+os.uname().release+'\n\n'+'\n'.join(x for x in lines if any(s in x for s in ['VGA','3D controller','Display','Ethernet','Network','Non-Volatile','SATA']))+'\n\n'+output('lsblk','-d','-e','7,11','-o','NAME,MODEL,SIZE,TRAN,ROTA')+'\n\n'+output('lsusb'))
+        from statusviews import HardwareView
+        pci=output('lspci')
+        lines=pci.splitlines()
+        disks=output('lsblk','-J','-d','-e','7,11','-o','NAME,MODEL,SIZE,TRAN,ROTA')
+        usb=output('lsusb')
+        self.notify('KERNEL   '+os.uname().release+'\n\n'+'\n'.join(x for x in lines if any(s in x for s in ['VGA','3D controller','Display','Ethernet','Network','Non-Volatile','SATA']))+'\n\n'+disks+'\n\n'+usb)
+        view=HardwareView()
+        view.load(os.uname().release,pci,disks,usb)
+        self.present(view)
     def verify(self):
-        self.busyState(True);self.thread=Verify()
+        self.busyState(True);self.notify('Verifying Linux system image…');self.thread=Verify()
         def step(v):
             self.bar.set(v);self.notify('Verifying Linux system image    '+str(int(v*100))+'%')
         def end(t):
             self.busyState(False);self.notify(t)
             if t.startswith('System image verified'):self.bar.set(1)
+            from checkview import VerifyView
+            self.present(VerifyView(t))
         self.thread.percent.connect(step);self.thread.result.connect(end);self.thread.start()
     def windows(self):
         box=self.page('Windows tools')
         note(box,'Boot Windows and open ARIDTOOLS in Explorer. Recovery.exe needs approval from an administrator.')
-        rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'),('OFFLINE ACCOUNTS',self.accounts,'win'))
-        self.notify('RECOVERY.EXE   /   ARIDTOOLS\nInspect a drive with CHKDSK, request a restart check, reset a local password or promote a local user. A reset can make encrypted files inaccessible.\n\nINSTALL.EXE   /   ARIDTOOLS\nChoose offline installers and any bundled portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\nNEXT.TXT   /   ARIDLOG\nRead the latest follow-up here after a drive check. Dated reports keep earlier results.\n\nLocked out? Use the sign-in recovery options or hold Shift while selecting Restart. Have the BitLocker recovery key ready.')
+        rail(box,('OPEN TOOLS',lambda:self.partition('3','ARIDTOOLS'),'win'),('OPEN REPORTS',lambda:self.partition('4','ARIDLOG'),'folder'),('NTFS TOOLS',self.ntfs,'disk'),('OFFLINE ACCOUNTS',self.accounts,'win'))
+        self.instructions('RECOVERY.EXE   /   ARIDTOOLS\nInspect a drive with CHKDSK, request a restart check, reset a local password or promote a local user. A reset can make encrypted files inaccessible.\n\nINSTALL.EXE   /   ARIDTOOLS\nChoose offline installers and any bundled portable apps. For firmware settings, run Restart-to-UEFI.bat as administrator.\n\nNEXT.TXT   /   ARIDLOG\nRead the latest follow-up here after a drive check. Dated reports keep earlier results.\n\nLocked out? Use the sign-in recovery options or hold Shift while selecting Restart. Have the BitLocker recovery key ready.')
     def accounts(self):
-        box=self.page('Offline Windows accounts')
-        note(box,'Select an unlocked, unmounted Windows NTFS volume. Account changes need a separate mounted backup drive and a fully shut down Windows installation.')
-        choose=row();self.vol=QComboBox();self.vol.setMinimumWidth(120)
-        self.vol.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.vol.setProperty('accountsOnly',True)
-        choose.addWidget(self.vol,1);refresh=Key('RESCAN',self.rescan,'reload',mini=True);refresh.setFixedWidth(116);choose.addWidget(refresh);box.addLayout(choose)
-        rail(box,('LIST ACCOUNTS',self.listAccounts,'verify','',True),('COMPARE ACCESSIBILITY',self.compareAccessibility,'verify'))
-        rail(box,('CHANGE ACCOUNT',self.changeAccount,'win'),('ROLL BACK',self.rollbackAccount,'reload'),('SESSION AUDIT',self.accountAudit,'verify'))
+        box=self.page('Offline Windows accounts', split=True)
+        account_layout(self,box)
+        self.vol.currentIndexChanged.connect(self.accountHint)
         self.rescan()
+    def accountHint(self):
+        self.notify('' if self.vol.currentData() else
+                    'No available Windows volume. Unlock BitLocker or unmount the NTFS volume in Disks, then rescan.')
     def accountVolume(self):
         item=self.vol.currentData()
         if not item or item['fstype']!='ntfs' or any(item['mountpoints']):
@@ -277,8 +462,9 @@ class Console(Frame):
         if not item:return
         choices={'Enable account':'enable-account','Disable account':'disable-account',
                  'Add to Administrators':'add-administrator','Remove from Administrators':'remove-administrator'}
-        choice,ok=QInputDialog.getItem(self,'Change account','Operation',list(choices),0,False)
-        if not ok:return
+        index=AccountMenu(self,choices,self.vol.currentText()).exec()
+        if not index:return
+        choice=list(choices)[index-1]
         rid,ok=QInputDialog.getText(self,'Change account','Account RID in hexadecimal (from List accounts)')
         if not ok:return
         try: rid=int(rid.strip(),16)
@@ -329,22 +515,30 @@ class Console(Frame):
         dev+=('p' if dev[-1].isdigit() else '')+n
         if output('lsblk','-dno','LABEL',dev)!=expected:return self.notify('This volume requires a raw USB flash.')
         here=lambda:output('lsblk','-dno','MOUNTPOINT',dev)
-        if here():return self.external('thunar',here())
-        self.task(['udisksctl','mount','-b',dev,'-o','ro'],'Viewing '+expected+' read only. Eject in Files when finished.',lambda _:self.external('thunar',here()))
+        if here():return self.external(sys.executable,str(base/'files.py'),here())
+        self.task(['udisksctl','mount','-b',dev,'-o','ro'],'Viewing '+expected+' read only. Unmount in Disks when finished.',lambda _:self.external(sys.executable,str(base/'files.py'),here()))
     def network(self):
         box=self.page('Network & SSH')
         note(box,'SSH is off by default. Import a trusted public key for the unprivileged relay account until shutdown.')
-        rail(box,('WI-FI',self.wifi,'net'),('CONNECTIONS',lambda:self.external('nm-connection-editor')),('START SSH',self.ssh),('STOP SSH',lambda:self.task(['pkexec',helper,'ssh-off'],'Stopping SSH')))
-        self.notify(self.nettext())
-    def nettext(self):
-        return output('nmcli','device','status')+'\n\n'+output('ip','-br','address')+'\n\n'+('SSH active   /   relay@<address>' if Path('/run/arid.authorized').exists() else 'SSH off')
+        rail(box,('WI-FI',self.wifi,'net'),('CONNECTIONS',lambda:self.external('nm-connection-editor'),'settings'),('START SSH',self.ssh,'play'),('STOP SSH',lambda:self.task(['pkexec',helper,'ssh-off'],'Stopping SSH',lambda _:self.networkStatus()),'close'))
+        self.networkStatus()
+    def networkStatus(self,notice=''):
+        from statusviews import NetworkView
+        devices=output('nmcli','-t','--escape','yes','-f','DEVICE,TYPE,STATE,CONNECTION','device','status')
+        addresses=output('ip','-br','address')
+        active=Path('/run/arid.authorized').exists()
+        self.notify('\n\n'.join(filter(None,[notice,devices,addresses,'SSH active' if active else 'SSH off'])))
+        if not notice:
+            view=NetworkView()
+            view.load(devices,addresses,active)
+            self.present(view)
     def wifi(self):
         names=[x for x in output('nmcli','-t','--escape','no','-f','SSID','device','wifi','list').splitlines() if x]
         if not names:return self.notify('No visible networks. Check your wireless adapter or use Connections.')
         name,ok=QInputDialog.getItem(self,'Wi-Fi','Network',list(dict.fromkeys(names)),0,False)
         if ok:
             pwd,ok=QInputDialog.getText(self,'Wi-Fi',name+'   /   Password (blank for open)',QLineEdit.EchoMode.Password)
-            if ok:self.task(['nmcli','--ask','device','wifi','connect',name],'Connecting…',lambda _:self.notify(self.nettext()),(pwd+'\n').encode())
+            if ok:self.task(['nmcli','--ask','device','wifi','connect',name],'Connecting…',lambda _:self.networkStatus(),(pwd+'\n').encode())
     def ssh(self):
         path,_=QFileDialog.getOpenFileName(self,'Trusted public key','/run/media/live','Public keys (*.pub)')
         if not path:return
@@ -353,22 +547,36 @@ class Console(Frame):
             if len(key)>8192 or not key.startswith((b'ssh-',b'ecdsa-')):raise ValueError('Select a public key.')
             fp=sp.check_output(['ssh-keygen','-lf','-'],input=key,stderr=sp.DEVNULL).decode().strip()
             if msg('Allow network access?',fp+'\n\nAllow this key to sign in as relay for this boot?'):
-                self.task(['pkexec',helper,'ssh-on'],'Starting SSH',lambda out:self.notify(out+'\n\n'+self.nettext()),key)
+                self.task(['pkexec',helper,'ssh-on'],'Starting SSH',self.networkStatus,key)
         except Exception as err: QMessageBox.warning(self,'Public key',str(err))
     def rook(self): self.external('/usr/local/bin/arid-rookfall')
     def kalwer(self):self.external('/run/arid/disc/Kalwer/kalwer')
     def power(self):
         if self.busy:return
-        box=QMessageBox(self);box.setWindowTitle('End live session');box.setText('Save your files on another drive before leaving.')
-        reboot=box.addButton('Restart',QMessageBox.ButtonRole.AcceptRole)
-        off=box.addButton('Power off',QMessageBox.ButtonRole.DestructiveRole)
-        box.setDefaultButton(box.addButton(QMessageBox.StandardButton.Cancel))
-        box.exec()
-        if box.clickedButton() in [reboot,off]:self.external('systemctl','reboot' if box.clickedButton()==reboot else 'poweroff')
+        box=PressDialog(self)
+        box.setWindowTitle('End live session')
+        layout=QVBoxLayout(box)
+        layout.setContentsMargins(25,26,32,24)
+        layout.setSpacing(14)
+        layout.addWidget(label('END LIVE SESSION',26,cream,True,True))
+        layout.addWidget(label('Save your files on another drive before leaving.'))
+        buttons=row()
+        for name,kind,code in [('Restart','reload',1),('Power off','power',2)]:
+            button=Key(name,lambda c=code:box.done(c),kind)
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        cancel=Key('Cancel',box.reject,'close')
+        cancel.setDefault(True)
+        cancel.setFocus()
+        buttons.addWidget(cancel)
+        layout.addLayout(buttons)
+        action=box.exec()
+        if action in (1,2):self.external('systemctl','reboot' if action==1 else 'poweroff')
     def closeEvent(self,event):
         event.ignore();self.back()
 
 app=QApplication(['aridconsole']); app.setDesktopFileName('aridconsole');app.setStyle('Fusion')
+fields.install(app)
 for f in art.glob('*.ttf'):QFontDatabase.addApplicationFont(str(f))
 app.setFont(font(14))
 app.setStyleSheet("""
@@ -391,5 +599,7 @@ QScrollBar::handle:vertical {background:#216c41;min-height:20px;}
 """.replace("ARID_DROPDOWN",str(art/"dropdown.svg")))
 window=Console()
 if os.environ.get('XDG_SESSION_TYPE')=='x11': window.setWindowFlag(Qt.WindowType.FramelessWindowHint)
-window.showMaximized();window.setFocus()
+if QApplication.platformName().startswith('wayland'):window.show()
+else:window.showMaximized()
+window.setFocus()
 app.exec()

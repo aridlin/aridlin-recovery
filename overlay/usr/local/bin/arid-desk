@@ -1,4 +1,5 @@
 #!/bin/bash
+export EDITOR=nvim VISUAL=nvim
 export PYTHONDONTWRITEBYTECODE=1
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 > "$HOME/agent.log" 2>&1 &
 dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP GTK_THEME XDG_SESSION_TYPE 2>/dev/null || true

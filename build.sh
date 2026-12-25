@@ -18,10 +18,10 @@ if [[ $work == "$PWD" || $work == "$PWD/"* ]]; then
     echo 'Choose a build directory outside the checkout.' >&2
     exit 2
 fi
-for cmd in bsdtar cpio curl depmod dotnet fsck.fat glib-compile-schemas gpg gpgv \
+for cmd in bsdtar cpio curl depmod dotnet fsck.fat git glib-compile-schemas gpg gpgv \
            gtk-update-icon-cache limine mattrib mcopy mkfs.fat mksquashfs modprobe \
            mtype pacman python3 readelf systemd-hwdb update-desktop-database \
-           update-mime-database xorriso zstd; do
+           update-mime-database unsquashfs xorriso zstd; do
     command -v "$cmd" >/dev/null || { echo "Missing command: $cmd" >&2; exit 1; }
 done
 python3 -c 'import hashlib, requests, yaml; assert hasattr(hashlib, "file_digest"), "Python 3.11+ required"'
@@ -41,6 +41,7 @@ bash windows/build.sh
 python3 windows/apps/fetch.py "$work/static"
 bash windows/apps/build.sh "$work/static"
 python3 tools/fetch.py "$work"
+bash tools/desktop.sh "$work"
 bash tools/base.sh "$work"
 python3 tools/ram.py "$work"
 bash tools/pack.sh "$work"

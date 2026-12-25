@@ -2,7 +2,7 @@
 
 Boot a PC from USB, check a drive, copy files and carry the results back into Windows. Aridlin Recovery pairs a live Arch Linux desktop with two FAT32 volumes that Windows can read.
 
-[Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
+[Downloads](https://github.com/aridlin/aridlin-recovery/releases/latest) · [Watch the tour](https://github.com/aridlin/aridlin-recovery/releases/download/v0.2.0/Aridlin-Recovery-Tour.mp4) · [Dither Press UI kit](dither-press/) · [Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
 
 ![Aridlin Recovery running in a UEFI virtual machine](docs/desktop.png)
 
@@ -10,7 +10,14 @@ The native Qt console runs in Hyprland. The Earth rotates using locally stored c
 
 ## Make a recovery stick
 
-This repository contains the source and build scripts. The [build guide](BUILD.md) covers dependencies, optional programs and VM testing. With the dependencies installed on x86-64 Arch Linux or CachyOS, run these commands from the checkout.
+Download the ISO, its matching `.iso.sha256` file and the writer for your platform. Keep both image files together on a different drive from the target. Verify the SHA-256 against the release. Both writers copy the complete hybrid layout and verify a full readback.
+
+- **Windows x64** · Run `Aridlin-Writer.exe` as administrator, open the ISO, match the disk number, serial, model and capacity, and enter the exact erase phrase. Close other programs using the USB first. The writer will refuse a device if it cannot establish its identity or lock all partitions.
+- **Linux x86-64** · Extract `Aridlin-USB-Linux.tar.gz` and launch `Aridlin-USB` as your desktop user. Unmount the USB partitions, choose the device, confirm its path and authorize the write. See [dependencies and usage](burner/linux/README.md).
+
+The writers support USB devices with 512-byte logical sectors. Use a removable stick for Linux. Wait for verification to finish before unplugging. Leave unused space alone until you have a verified working stick.
+
+To build from source, start with a clean checkout. The [build guide](BUILD.md) covers dependencies, optional programs and VM testing. With the dependencies installed on x86-64 Arch Linux or CachyOS, run these commands from the checkout.
 
 ```bash
 work=$(mktemp -d)
@@ -26,11 +33,37 @@ Choose the USB stick in the one-time boot menu. The image supports x64 UEFI and 
 
 | Key | Tool | What it does |
 | --- | --- | --- |
-| 1 | Drive check | Checks an unmounted NTFS, ext2/3/4, FAT, exFAT, XFS or Btrfs volume read-only and writes a report to the USB. |
-| 2 | Files & imaging | Opens Thunar, GNOME Disks or GParted to copy data, image a drive or review partitions. |
+| 1 | Drive check | Checks an unmounted NTFS, ext2/3/4, FAT, exFAT, XFS or Btrfs volume read-only and optionally saves the latest report, a dated report or both. |
+| 2 | Files & imaging | Opens Aridlin Files, GNOME Disks or GParted to copy data, image a drive or review partitions. |
 | 3 | Hardware | Lists devices, opens GSmartControl and verifies the compressed Linux system image. |
 | 4 | Network & SSH | Configures networking and accepts a trusted public key for a temporary, unprivileged SSH session. |
 | 5 | Windows tools | Opens the tools or reports volume and shows the steps to follow in Windows. |
+
+**Shell** opens a tiled Ghostty window with Zsh. Use Ctrl+Alt+T in the console or Files, or Super+Return in Hyprland. Super+arrows changes focus and Super+J changes the split. From a file pane, **Shell here** starts in its directory. The border responds to the text cursor. Foot and XTerm are fallback terminals for displays that cannot start Ghostty. See the [shell profile](shell/) and [offline Neovim plugins and keys](editor/).
+
+**Aridlin Files** opens two independent panes. Use Disks to mount a destination,
+then select a pane and open Places. Mounted Windows installations have shortcuts
+to System32, Users, ProgramData, Program Files and each accessible profile's
+AppData. Open read only in Drive check browses a source without writing to it.
+
+Select files with Ctrl or Shift. Right-click for actions or use Ctrl+C / Ctrl+X,
+then focus the other pane and press Ctrl+V. The clipboard is local to this
+window. Existing names are refused. F2 renames, Ctrl+Shift+N creates a folder,
+Ctrl+N creates a file and Delete asks before permanent removal. Use F4 for
+Neovim, Ctrl+S to write and Ctrl+Q to quit. Esc closes Files. To replace a regular file on a writable destination, copy one file, right-click the destination and choose **Replace**. The original stays beside it with the suffix `.bak`. An existing backup blocks replacement.
+
+### NTFS tools
+
+Start in **Drive check → NTFS tools** or **Windows tools → NTFS tools**. Choose an unlocked, unmounted Windows volume. If the disk may be failing, image it first. Save important files to a separate healthy disk.
+
+- **Windows BAT** creates `Prepare-NTFS.bat` on ARIDLOG only when requested. Select a scan, a full shutdown or both. The repair choice and corresponding code appear only when the dirty bit is set. Run the generated script manually as administrator in the selected Windows installation, using a trusted USB. It checks the current system volume serial and status before acting. CHKDSK may need to schedule repair at restart. Run the script again after Windows finishes. It only offers shutdown after a clean check. It never forces applications closed or permanently changes the hibernation setting.
+- **Inspect file** reads an existing component from the [supported list](live/ntfs_repair.py). Supply the matching x64 file from a trusted copy of the exact Windows build. The tool checks the file format and, for PE files, the component name. It cannot authenticate the publisher or prove build compatibility. Review sizes and hashes. The 64 MiB limit applies to both files. The write replaces the original in place, keeps a sibling `.bak`, then remounts read-only to verify both digests. A pre-existing backup blocks the operation.
+
+**Journal recovery can discard pending changes. Discarding hibernation permanently loses the saved Windows session.** Either can take effect before replacement finishes, even if a later step fails. Each needs separate confirmation. This operation does not guarantee that the disk is clean or Windows will boot. Use [CHKDSK](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkdsk) in Windows afterward. See the [NTFS driver options](https://manpages.debian.org/unstable/ntfs-3g/ntfs-3g.8.en.html) for the risks.
+
+### Offline accounts
+
+Account tiles show name, RID, group and state. **Details** exposes the underlying diagnostic output when available.
 
 Windows tools also has an experimental **Offline accounts** view. It lists
 local account names and local Administrators membership from an unlocked,
@@ -62,7 +95,7 @@ Press **Esc** to return to the console. In Hyprland, **Super+E** opens Files, **
 
 Leave the USB connected and boot the internal drive. If Explorer offers to format an unfamiliar partition, decline. Look for these volume labels.
 
-- **ARIDLOG** stores a dated copy of each check. Open `NEXT.txt` for the latest results and follow-up steps. Treat the reports as private because they can contain drive identifiers and diagnostic output.
+- **ARIDLOG** starts with `START.txt`. A drive check can update `NEXT.txt`, save a dated copy or leave both untouched. Windows BAT is generated separately. Treat the reports as private because they can contain drive identifiers and diagnostic output.
 - **ARIDTOOLS** contains the native Windows programs and shortcuts for firmware settings, advanced startup, system information and Device Manager. The files have read-only attributes. The volume has no hardware write protection.
 
 ### Windows recovery
@@ -83,7 +116,9 @@ Administrators can reset an enabled local user's password or add that user to Ad
 
 The reference image booted under QEMU/KVM with emulated USB, UEFI, legacy BIOS and basic graphics. Testing used disposable ext4 and NTFS volumes, a temporary SSH key and the report volume. Hardware compatibility depends on the available drivers. The image includes Mesa and open Intel, AMD and NVIDIA Nouveau drivers.
 
-The Windows interfaces were previewed under Mono with sample data. The unsigned programs target x64 Windows 10 and 11 with .NET Framework 4.7.2 or newer. Account changes, CHKDSK, firmware restarts, UAC, app installations and drive-letter assignment still need Windows testing.
+The [tour](https://github.com/aridlin/aridlin-recovery/releases/download/v0.2.0/Aridlin-Recovery-Tour.mp4) uses disposable files, sample disks and accounts. Destructive actions are previews. The NTFS tests used disposable filesystems with dirty and hibernation markers. A successful byte comparison on these test volumes does not establish that a real Windows installation will boot.
+
+The Windows interfaces were previewed under Mono with sample data. The Linux writer was exercised on an emulated USB drive. Physical media, native Windows writing and the Windows follow-up batch file still require testing. The unsigned programs target x64 Windows 10 and 11 with .NET Framework 4.7.2 or newer. Account changes, CHKDSK, firmware restarts, UAC, app installations and drive-letter assignment still need Windows testing.
 
 ## Assets and notices
 

@@ -42,6 +42,12 @@ internal class PressForm : Form
         ForeColor = Paper;
     }
 
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Press.Frame(e.Graphics, ClientSize);
+    }
+
     protected T Place<T>(T c, int x, int y, int w, int h) where T : Control
     {
         c.SetBounds(x, y, w, h);
@@ -55,9 +61,9 @@ internal class PressForm : Form
                     TextAlign = ContentAlignment.MiddleLeft }, x, y, w, h);
     }
 
-    protected Button ActionAt(string title, int x, int y, int w, bool primary = false)
+    protected Button ActionAt(string icon, string title, int x, int y, int w, bool primary = false)
     {
-        var b = new Button { Text = title, Font = Strong, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+        var b = new PressButton(icon) { Text = title, Font = Strong, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
                              BackColor = primary ? Green : PanelColor, ForeColor = primary ? Ink : Paper };
         b.FlatAppearance.BorderColor = primary ? Green : Line;
         b.FlatAppearance.MouseOverBackColor = primary ? Paper : Line;
@@ -83,10 +89,10 @@ internal sealed class PasswordDialog : PressForm
         LabelAt("Confirm password", 23, 194, 166, 30, Mono, Muted);
         first = Field(144);
         second = Field(195);
-        var cancel = ActionAt("CANCEL", 23, 267, 171);
+        var cancel = ActionAt("close", "CANCEL", 23, 267, 171);
         cancel.DialogResult = DialogResult.Cancel;
         CancelButton = cancel;
-        ActionAt("RESET PASSWORD", 204, 267, 282).Click += Save;
+        ActionAt("key", "RESET PASSWORD", 204, 267, 282).Click += Save;
     }
 
     TextBox Field(int y)
@@ -145,19 +151,19 @@ internal sealed class Recovery : PressForm
         LabelAt("02   LOCAL ACCOUNT", 417, 122, 368, 28, Strong, Green);
 
         disks = Picker(26, "Volume");
-        scan = ActionAt("RUN READ-ONLY CHKDSK", 26, 202, 368, true);
-        schedule = ActionAt("CHECK ON RESTART...", 26, 252, 368);
+        scan = ActionAt("disc", "RUN READ-ONLY CHKDSK", 26, 202, 368, true);
+        schedule = ActionAt("clock", "CHECK ON RESTART...", 26, 252, 368);
         users = Picker(418, "Local account");
-        reset = ActionAt("RESET PASSWORD...", 418, 202, 368);
-        admin = ActionAt("MAKE ADMINISTRATOR...", 418, 252, 368);
+        reset = ActionAt("key", "RESET PASSWORD...", 418, 202, 368);
+        admin = ActionAt("user", "MAKE ADMINISTRATOR...", 418, 252, 368);
 
         state = LabelAt("LOADING", 25, 307, 760, 29, Strong, Green);
         log = Place(new TextBox { ReadOnly = true, Multiline = true, WordWrap = true, Font = Mono,
                     ScrollBars = ScrollBars.Vertical, BackColor = PanelColor, ForeColor = Paper,
                     BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Results" }, 26, 344, 760, 123);
 
-        reload = ActionAt("REFRESH", 26, 489, 169);
-        var options = ActionAt("WINDOWS RECOVERY SETTINGS", 418, 489, 368);
+        reload = ActionAt("refresh", "REFRESH", 26, 489, 169);
+        var options = ActionAt("settings", "WINDOWS RECOVERY SETTINGS", 418, 489, 368);
         reload.Click += async (s,e) => await RefreshLists();
         options.Click += (s,e) => { try { Windows.Settings(); } catch (Exception ex) { Error(ex); } };
         scan.Click += async (s,e) => await DiskCheck(false);
@@ -183,6 +189,13 @@ internal sealed class Recovery : PressForm
         FormClosing += (s,e) => { if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
         Shown += async (s,e) => await RefreshLists();
         UpdateControls();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Press.Screen(e.Graphics, Green, 422, 18, 75, 74, true);
+        Press.Screen(e.Graphics, Line, 217, 496, 179, 29, true);
     }
 
     ComboBox Picker(int x, string name)

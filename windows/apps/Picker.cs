@@ -69,6 +69,7 @@ internal sealed class Choice : CheckBox {
             new Point(396,84),new Point(18,84),new Point(1,67)};
         using(var fill=new SolidBrush(bg)) g.FillPolygon(fill,shape);
         using(var pen=new Pen(Focused ? Print.Paper : (Checked ? Print.Green : Print.Line),Focused ? 2 : 1)) g.DrawPolygon(pen,shape);
+        Press.Screen(g,Color.FromArgb(120,edge),304,58,77,23,true);
         g.TranslateTransform(19,24); Print.Icon(g,App.Name,edge); g.ResetTransform();
         Print.Text(g,App.Name,Print.Heavy,ink,76,11,190,34);
         Print.Text(g,App.Detail+"  /  "+App.Version,Print.Mono,hint,77,46,242,22);
@@ -89,12 +90,13 @@ internal sealed class QuietSwitch : CheckBox {
     protected override void OnPaint(PaintEventArgs e) {
         var g=e.Graphics;
         g.Clear(BackColor);
+        g.TranslateTransform(Padding.Left,Height/2-22);
         var color=Enabled ? (Focused?Print.Paper:Print.Green) : Print.Muted;
         using(var p=new Pen(color,2)) {
             g.DrawRectangle(p,1,13,18,18);
             if(Checked) g.DrawLines(p,new[]{new Point(5,22),new Point(9,26),new Point(16,18)});
         }
-        Print.Text(g,Text,Print.Strong,color,30,0,Width-30,Height);
+        Print.Text(g,Text,Print.Strong,color,30,0,Width-30-Padding.Left,44);
     }
 }
 
@@ -115,8 +117,8 @@ internal sealed class Picker : Form {
         catch(Exception ex) { MessageBox.Show(ex.Message,"Aridlin",MessageBoxButtons.OK,MessageBoxIcon.Error); }
     }
 
-    Button ActionButton(string caption,int x,int y,int width,bool primary=false) {
-        var b=new Button{Text=caption,Font=Print.Strong,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,
+    Button ActionButton(string icon,string caption,int x,int y,int width,bool primary=false) {
+        var b=new PressButton(icon){Text=caption,Font=Print.Strong,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,
             BackColor=primary ? Print.Green : Print.Panel, ForeColor=primary ? Print.Ink : Print.Paper};
         b.FlatAppearance.BorderColor=primary ? Print.Green : Print.Line;
         b.FlatAppearance.MouseOverBackColor=primary ? Print.Paper : Print.Line;
@@ -127,6 +129,8 @@ internal sealed class Picker : Form {
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);
         var g=e.Graphics;
+        Press.Frame(g,ClientSize);
+        Press.Screen(g,Print.Line,454,19,102,72,true);
         Print.Text(g,"ARIDLIN    /    WINDOWS  x64",Print.Strong,Print.Green,27,17,430,23);
         Print.Text(g,"OFFLINE APPS",Print.Title,Print.Paper,23,37,469,57);
         if(art!=null) {
@@ -147,11 +151,10 @@ internal sealed class Picker : Form {
         AutoScaleMode=AutoScaleMode.None; DoubleBuffered=true;
         MaximizeBox=false; ShowIcon=false; Text="Aridlin  /  Offline apps";
         FormBorderStyle=FormBorderStyle.FixedSingle; StartPosition=FormStartPosition.CenterScreen;
-        ClientSize=new Size(864,583);
         art=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("press_mast.png"));
         foreach(var app in Package.Catalog()) {
             if(app.Detail=="Portable") {
-                var b=ActionButton("OPEN "+app.Name.ToUpperInvariant(),26+174*portable.Count,511,164);
+                var b=ActionButton("open","OPEN "+app.Name.ToUpperInvariant(),26+174*portable.Count,495,164);
                 b.Click+=async(s,e)=>await OpenPortable(app);
                 portable.Add(b);
             } else {
@@ -163,24 +166,25 @@ internal sealed class Picker : Form {
         }
         quiet=new QuietSwitch();
         quiet.SetBounds(29,416,174,44); Controls.Add(quiet);
-        all=ActionButton("SELECT ALL",442,511,146);
+        all=ActionButton("check","SELECT ALL",442,495,146);
         all.Click+=(s,e)=>{
             bool check=choices.Any(c=>!c.Checked);
             foreach(var item in choices) item.Checked=check;
         };
-        go=ActionButton("INSTALL",598,511,240,true);
+        go=ActionButton("install","INSTALL",598,495,240,true);
         go.Click+=async(s,e)=>{
             if(busy) { stop=true; go.Enabled=false; status.Text="Stopping after the current step."; return; }
             await Install();
         };
-        online=ActionButton("MORE APPS ONLINE",26,555,250);
+        int row=portable.Count==0 ? 495 : 550;
+        online=ActionButton("online","MORE APPS ONLINE",26,row,250);
         online.Click+=(s,e)=>{ using(var dialog=new OnlinePicker()) dialog.ShowDialog(this); };
-        network=ActionButton("WI-FI",286,555,130);
+        network=ActionButton("wifi","WI-FI",286,row,130);
         network.Click+=(s,e)=>{
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-availablenetworks:"){UseShellExecute=true}); }
             catch(Exception ex) { MessageBox.Show(this,ex.Message,"Wi-Fi",MessageBoxButtons.OK,MessageBoxIcon.Error); }
         };
-        ClientSize=new Size(864,615);
+        ClientSize=new Size(864,row+65);
         status=new Label { ForeColor=Print.Muted,Font=Print.Mono,TextAlign=ContentAlignment.MiddleRight,
             UseMnemonic=false,AccessibleName="Progress" };
         status.SetBounds(216,413,620,48);

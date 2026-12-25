@@ -1,6 +1,7 @@
 """Small native Qt controls. All decoration is local vector geometry or Aridlin art."""
-from PyQt6.QtCore import Qt, QRectF, QPointF, QTimer, QSize, QElapsedTimer
-from PyQt6.QtGui import QPainter,QColor,QPolygonF,QPen,QFont,QPixmap
+from dumbass import gradient as screenprint, tile, RISING, DOTS, VERTICAL
+from PyQt6.QtCore import Qt, QRect, QPoint, QRectF, QPointF, QTimer, QSize, QElapsedTimer
+from PyQt6.QtGui import QPainter,QColor,QPolygonF,QPen,QFont,QPixmap,QRegion
 from PyQt6.QtWidgets import QPushButton,QWidget,QSizePolicy
 from pathlib import Path
 art=Path(__file__).parent/'art'
@@ -17,6 +18,30 @@ def drawicon(p,kind,x,y,s,c):
     p.setPen(QPen(QColor(c),1.7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.SquareCap,Qt.PenJoinStyle.MiterJoin))
     def path(*coords):p.drawPolyline(poly(list(zip(coords[::2],coords[1::2]))))
     def ring(x,y,r):p.drawEllipse(QPointF(x,y),r,r)
+    shapes = {
+        'terminal':[(2,4,22,4,22,20,2,20,2,4),(6,9,9,12,6,15),(12,15,17,15)],
+        'usb':[(7,8,7,22,17,22,17,8,7,8),(9,8,9,2,15,2,15,8),(10,18,14,18)],
+        'sd':[(5,2,16,2,20,7,20,22,5,22,5,2),(8,5,8,10),(11,5,11,10),(14,5,14,10)],
+        'copy':[(9,8,21,8,21,22,9,22,9,8),(5,16,3,16,3,2,15,2,15,5)],
+        'paste':[(7,5,3,5,3,22,21,22,21,5,17,5),(8,2,16,2,16,7,8,7,8,2),(8,12,16,12),(8,16,14,16)],
+        'cut':[(4,2,17,16),(20,2,7,16),(3,16,7,16,7,21,3,21,3,16),(17,16,21,16,21,21,17,21,17,16)],
+        'edit':[(3,21,4,16,17,3,21,7,8,20,3,21),(14,6,18,10)],
+        'rename':[(4,6,4,3,20,3,20,6),(12,4,12,20),(8,21,16,21)],
+        'delete':[(2,6,22,6),(5,7,6,22,18,22,19,7),(9,5,9,2,15,2,15,5),(10,10,10,18),(14,10,14,18)],
+        'plus':[(3,12,21,12),(12,3,12,21)],
+        'minus':[(3,12,21,12)],
+        'up':[(3,12,12,3,21,12),(12,4,12,22)],
+        'file':[(5,2,14,2,20,8,20,22,5,22,5,2),(14,2,14,8,20,8),(9,13,16,13),(9,17,14,17)],
+        'close':[(4,4,20,20),(4,20,20,4)],
+        'history':[(3,4,3,10,9,10),(12,6,12,13,16,15)],
+        'user':[(3,22,3,18,8,14,16,14,21,18,21,22)],
+        'open':[(4,9,4,21,17,21,17,16),(11,3,21,3,21,13),(21,3,10,14)],
+        'settings':[(2,7,7,7),(13,7,22,7),(2,17,12,17),(18,17,22,17)],
+    }
+    for points in shapes.get(kind,()):path(*points)
+    if kind=='user':ring(12,7,4)
+    if kind=='settings':ring(10,7,3);ring(15,17,3)
+    if kind=='history':p.drawArc(QRectF(3,3,18,18),180*16, -309*16)
     if kind=='disk':
         path(2,15,5,4,19,4,22,15,22,20,2,20,2,15,22,15);path(6,18,8,18);path(15,9,16,10,19,7)
     if kind=='folder':
@@ -42,6 +67,21 @@ def drawicon(p,kind,x,y,s,c):
     if kind=='verify':path(12,2,21,6,20,15,12,22,4,15,3,6,12,2);path(8,12,11,15,16,9)
     p.restore()
 
+class PrintedPanel(QWidget):
+    """Patterned corner stock for status and output panels."""
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        self.dots=screenprint(272,160,leaf,RISING)
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        w,h=self.width(),self.height()
+        p.fillRect(self.rect(),QColor(dark))
+        p.setOpacity(.16)
+        p.drawPixmap(w-272,h-160,self.dots)
+        p.end()
+
+
 class Key(QPushButton):
     def __init__(self,title,act,icon='',number='',primary=False,mini=False):
         super().__init__(title)
@@ -51,10 +91,19 @@ class Key(QPushButton):
         self.setMinimumHeight(36 if mini else 44)
         if number:self.setMaximumHeight(84)
         self.clicked.connect(lambda:act())
-        self.hatch=QPixmap(str(art/'press_tab.png'))
+        self.dots=screenprint(104,88,leaf,RISING)
+        self.reverse=screenprint(104,88,bg)
     def sizeHint(self):
         return QSize(94 if self.mini else 160,38 if self.mini else (64 if self.number else 49))
-    def enterEvent(self,e):super().enterEvent(e);self.update()
+    def enterEvent(self,e):
+        super().enterEvent(e)
+        if not hasattr(self,'roll'):
+            self.roll = QElapsedTimer()
+            self.pulse = QTimer(self)
+            self.pulse.timeout.connect(self.update)
+        self.roll.start()
+        self.pulse.start(16)
+        self.update()
     def leaveEvent(self,e):super().leaveEvent(e);self.update()
     def paintEvent(self,e):
         p=QPainter(self)
@@ -66,19 +115,41 @@ class Key(QPushButton):
         if not self.isEnabled():tint,ink,high=dark,'#628b70',False
         p.setPen(QColor(tint if high else line));p.setBrush(QColor(tint))
         p.drawPolygon(poly([(0,0),(w-z-1,0),(w-1,z),(w-1,h-1),(0,h-1)]))
+        if self.isEnabled() and w>=82:
+            band=min(102 if self.number else 66,w//4)
+            p.save()
+            p.setClipRegion(QRegion(poly([(w-band,1),(w-z-1,1),(w-2,z),(w-2,h-2),(w-band-h*.25,h-2)]).toPolygon()))
+            p.setOpacity(.23 if high else .36)
+            p.drawPixmap(w-band,0,self.reverse if high else self.dots,0,0,band,h)
+            p.setOpacity(.58 if high else .50)
+            p.drawTiledPixmap(w-12,0,12,h,tile(VERTICAL,4,bg if high else leaf))
+            p.restore()
+        if hasattr(self,'pulse') and self.pulse.isActive():
+            phase = self.roll.elapsed()/235
+            if phase >= 1 or not self.underMouse():
+                self.pulse.stop()
+            else:
+                # A narrow band of offset halftone dots rolls under the type.
+                x = int((w+42)*phase*(2-phase))-42
+                for y in range(3,h-2,4):
+                    for j in range(10):
+                        dx = x+j*4+(y//4)%2*2
+                        if dx < w-3-max(0,z-y):
+                            size = min(j+1,10-j,3)
+                            p.fillRect(dx,y,size,size,QColor(255,255,225,140))
         if self.number:
             cursor=max(12,h//3)
             drawicon(p,self.iconName,cursor,(h-26)/2,26,bg if high else leaf)
             p.setFont(font(11,True));p.setPen(QColor(bg if high else mint))
-            p.drawText(0,0,w-48,h,Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,self.number)
+            if w>=320:p.drawText(0,0,w-48,h,Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,self.number)
             p.setPen(QPen(QColor(bg if high else leaf),2));p.drawPolyline(poly([(w-32,h/2-5),(w-27,h/2),(w-32,h/2+5)]))
-            p.setPen(QColor(ink));p.setFont(font(max(14,min(20,int(h*.34),w//22)),True))
+            p.setPen(QColor(ink));p.setFont(font(max(12,min(20,int(h*.34),w//22,int((w-cursor-104)/(.61*max(1,len(self.text())))))),True))
             p.drawText(cursor+47,0,w-100,h,Qt.AlignmentFlag.AlignVCenter,self.text())
-            if high:p.drawPixmap(w-27,0,27,h,self.hatch)
+
         else:
             p.setFont(font(12 if self.mini else min(15,max(11,int((w-32)/max(len(self.text()),1)*1.5))),True))
             p.setPen(QColor(ink)); a=14 if self.iconName else 0
-            if a: drawicon(p,self.iconName,12,(h-17)/2,17,ink)
+            if a: drawicon(p,self.iconName,12 if self.text() else (w-17)/2,(h-17)/2,17,ink)
             p.drawText(a,0,w-a,h,Qt.AlignmentFlag.AlignCenter,self.text())
         p.end()
 
@@ -95,21 +166,36 @@ class Meter(QWidget):
         p=QPainter(self);w=self.width();h=self.height()
         pos=int((w+80)*(self.tick.elapsed()%1600)/1600)-80
         p.fillRect(0,0,w,h,QColor(dark))
-        for x in range(0,w,3):
-            for y in range((x//3%2)*2,h,4):
-                solid=pos<x<pos+80 if self.val<0 else x<self.val*w
-                p.fillRect(x,y,2,2,QColor(leaf if solid else line))
+        p.drawTiledPixmap(0,0,w,h,tile(DOTS,2,line))
+        if self.val<0:
+            p.drawTiledPixmap(pos,0,80,h,tile(RISING,5,leaf))
+        else:
+            p.drawTiledPixmap(0,0,int(w*self.val),h,tile(DOTS,5,leaf))
         p.end()
 
 class Frame(QWidget):
     def __init__(self):
         super().__init__()
         self.stamp=QPixmap(str(art/'press_rule.png'))
+        self.dots=screenprint(392,100,leaf)
+        self.fold=QPixmap(str(art/'press_fold.png'))
         self.track=QPixmap(str(art/'press_track.png'))
     def paintEvent(self,e):
         p=QPainter(self);w,h=self.width(),self.height()
         p.fillRect(self.rect(),QColor(bg))
-        p.setOpacity(.34)
+        p.setOpacity(.23)
+        p.drawPixmap(w-392,0,self.dots)
+        p.save()
+        p.translate(0,h)
+        p.rotate(180)
+        p.drawPixmap(-392,0,self.dots)
+        p.restore()
+        p.save()
+        p.setOpacity(.24)
+        p.setClipRegion(QRegion(poly([(12,73),(191,73),(12,184)]).toPolygon()))
+        p.drawPixmap(0,73,203,119,self.fold)
+        p.restore()
+        p.setOpacity(.58)
         for x in [0,w-12]: p.drawTiledPixmap(x,0,12,h,self.track)
         p.setOpacity(1)
         p.setPen(QPen(QColor(line),1))
@@ -120,3 +206,42 @@ class Frame(QWidget):
         for x in (0,10,20):
             p.drawPolygon(poly([(33+x,47),(43+x,23),(50+x,23),(40+x,47)]))
         p.end()
+
+
+class PressReveal(QWidget):
+    """Sweep the previous page off the paper in staggered strips."""
+    def __init__(self, target):
+        # A transparent page grabbed by itself gets the platform's window
+        # color. Capture its composed backdrop before changing the stack.
+        window = target.window()
+        old = window.grab(QRect(target.mapTo(window,QPoint()),target.size()))
+        super().__init__(target)
+        self.old = old
+        self.setGeometry(target.rect())
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.elapsed = QElapsedTimer()
+        self.elapsed.start()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+        self.timer.start(16)
+        self.show()
+        self.raise_()
+        QTimer.singleShot(0,self.raise_)
+
+    def paintEvent(self, event):
+        t = min(1, self.elapsed.elapsed()/380)
+        if t >= 1:
+            self.hide()
+            self.deleteLater()
+            return
+        painter = QPainter(self)
+        for i,y in enumerate(range(0,self.height(),24)):
+            phase = max(0,min(1,(t-.12*y/self.height()-.045*(i%3))/.79))
+            x = int((self.width()+90)*phase*(2-phase))-85
+            painter.drawPixmap(x+64,y,self.old,x+64,y,self.width(),24)
+            painter.fillRect(x+48,y,16,24,QColor(bg))
+            for j in range(12):
+                size = 1+j//4
+                for k in range(6):
+                    painter.fillRect(x+j*4+2*(k%2),y+k*4,size,size,QColor(leaf))
+        painter.end()

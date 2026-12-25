@@ -11,7 +11,12 @@ for path in ('Recovery.exe','README.txt'):
     shutil.copyfile(Path('windows')/path,static/path)
 for path in Path('windows/shortcuts').glob('*.bat'):
     (static/path.name).write_bytes(path.read_text().replace('\n','\r\n').encode('ascii'))
-(dynamic/'START.txt').write_bytes(b'ARIDLIN  /  FOLLOW-UP\r\n\r\nRun a drive check in Recovery. Open the dated report here in Windows.\r\nFor the latest follow-up, open NEXT.txt.\r\nThese files are plain text. No action runs automatically.\r\n')
+(dynamic/'START.txt').write_text(
+    'ARIDLIN  /  FOLLOW-UP\n\n'
+    'Open the dated report here in Windows or read NEXT.txt for the latest check.\n'
+    'Only run scripts you requested on a trusted, unmodified USB stick.\n'
+    'Nothing runs automatically.\n',
+    encoding='ascii', newline='\r\n')
 def make(source,label,mb,offset):
     path=d/(label+'.img')
     with path.open('wb') as f: f.truncate(mb*1024*1024)

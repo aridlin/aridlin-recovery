@@ -1,4 +1,11 @@
 #!/bin/bash
+# Keep the standard Openbox key bindings and place new shells on the right.
+mkdir -p "$HOME/.config/openbox"
+sed '/^<applications>/a\
+  <application title="Aridlin Shell">\
+    <decor>no</decor><position force="yes"><x>-0</x><y>0</y></position>\
+    <size><width>50%</width><height>100%</height></size>\
+  </application>' /etc/xdg/openbox/rc.xml > "$HOME/.config/openbox/rc.xml"
 openbox &
 feh --bg-fill /opt/arid/art/press_ground.png &
 exec /usr/local/bin/arid-desk

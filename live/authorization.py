@@ -1,7 +1,9 @@
 """Authorization gate shared by offline system-modification operations."""
 from PyQt6.QtCore import Qt
+from pressdialog import PressDialog
+from instruments import font
 from PyQt6.QtGui import QKeySequence
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QHBoxLayout
+from PyQt6.QtWidgets import QVBoxLayout, QLabel, QLineEdit, QPushButton, QHBoxLayout
 
 WARNING = ('You must be the owner of this device or have explicit authorization from its owner or administrator '
            'to perform system-level modifications. Unauthorized modifications may compromise system security '
@@ -12,6 +14,7 @@ PHRASE = 'i have permission'
 class TypedConfirmation(QLineEdit):
     def __init__(self):
         super().__init__()
+        self.setProperty('warning',True)
         self.setAcceptDrops(False)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.setAccessibleName('Type i have permission')
@@ -29,9 +32,9 @@ class TypedConfirmation(QLineEdit):
         super().mousePressEvent(event)
 
 
-class AuthorizationDialog(QDialog):
+class AuthorizationDialog(PressDialog):
     def __init__(self, parent=None, consequences=''):
-        super().__init__(parent)
+        super().__init__(parent, warning=True)
         self.setWindowTitle('Administrative Authorization Required')
         self.setModal(True)
         self.setMinimumWidth(560)
@@ -45,7 +48,9 @@ class AuthorizationDialog(QDialog):
             QPushButton:hover:enabled { background: #d44338; }
         ''')
         box = QVBoxLayout(self); box.setContentsMargins(26, 24, 26, 24); box.setSpacing(14)
-        title = QLabel('Administrative Authorization Required'); title.setStyleSheet('font-size: 22px; font-weight: bold; color: #ffb6a9;')
+        title = QLabel('Administrative authorization required')
+        title.setFont(font(22,True,True))
+        title.setStyleSheet('color: #ffb6a9;')
         title.setWordWrap(True); box.addWidget(title)
         message = QLabel(WARNING); message.setWordWrap(True); message.setTextFormat(Qt.TextFormat.PlainText); box.addWidget(message)
         if consequences:

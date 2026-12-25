@@ -8,10 +8,12 @@ Use Python 3.11 or newer, a current Arch keyring and Limine 12. The build expect
 
 ```sh
 sudo pacman -S --needed archlinux-keyring bash binutils coreutils cpio curl \
-  desktop-file-utils dosfstools dotnet-sdk findutils gawk glib2 gnupg \
+  desktop-file-utils dosfstools dotnet-sdk findutils gawk git glib2 gnupg \
   gtk-update-icon-cache kmod libarchive limine mono mtools python python-requests \
   python-yaml shared-mime-info squashfs-tools systemd util-linux xorriso zstd
 ```
+
+For the two-line Powerlevel10k theme, install the `zsh-theme-powerlevel10k` package on the build host. The builder copies its packaged scripts, status daemon and licenses. When absent, the live Zsh profile uses its native prompt.
 
 For the optional Kalwer desktop search, install matching versions of Elephant and its desktopapplications plugin on the build host. The image builder only copies them when a Linux Kalwer executable is supplied.
 
@@ -34,9 +36,26 @@ The build runs the following stages.
 
 1. Compile Recovery.exe and Install.exe. Download the original Windows installers, check their pinned [WinGet records](windows/apps/packages.json), and embed their hashes in the installer picker.
 2. Resolve the [Linux packages](tools/packages) against a separate package database. Verify SHA-256 digests and package signatures before extraction.
-3. Build the compressed root filesystem and early boot environment. The desktop configuration comes from [overlay](overlay) and the custom Qt application lives in [live](live).
+3. Fetch the pinned [Neovim plugin trees](editor/plugins.lock), stage runtime files and licenses, then build the compressed root filesystem and early boot environment. The desktop configuration comes from [overlay](overlay) and the custom Qt application lives in [live](live).
 4. Build a Limine hybrid ISO. Append ARIDTOOLS and ARIDLOG on MiB boundaries while preserving the MBR boot code and the EFI partition.
 5. Check the partition layout and compare files read back from the finished image with their staged copies. Write the SHA-256 file after verification.
+
+## Editor, shell and writers
+
+Default builds fetch the 47 redistributable plugin revisions from their upstream repositories. For an offline editor build, set `ARID_EDITOR_PLUGINS` to an existing directory of matching Git checkouts before running the build. The image never imports your home directory, private shell files, clipboard, swap or editor history. The [live profile](shell/) and [editor setup](editor/) are maintained in this tree.
+
+With local checkouts only, `ARID_PERSONAL_THEMES=1` also stages the two personal themes. Keep that image private. To test the packaged editor with local Neovim after a build, run `python3 editor/smoke.py "$work/root"`.
+
+Build the writers separately. The Windows build uses Mono and the Linux package uses PyQt6. The test scripts use temporary files.
+
+```sh
+bash burner/linux/package.sh "$work"
+bash burner/windows/build.sh
+bash burner/windows/test.sh "$work/Aridlin-Recovery-x86_64.iso"
+python3 -m unittest discover -s burner/linux
+python3 -m unittest discover -s tests
+python3 tools/export-style.py --check
+```
 
 ## Optional local programs
 
