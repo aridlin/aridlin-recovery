@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QDir, QStorageInfo, QThread, QEvent, pyqtSignal
 from PyQt6.QtGui import (QColor, QFileSystemModel, QFontDatabase,
                          QIcon, QKeySequence, QPainter, QPixmap, QShortcut)
 from PyQt6.QtWidgets import (QApplication, QFileIconProvider, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QSplitter, QTreeView,
+    QLabel, QLineEdit, QMessageBox, QSplitter, QSizePolicy, QTreeView,
     QVBoxLayout, QWidget)
 from dumbass import contours
 from platters import Platter, volume_kind
@@ -233,18 +233,20 @@ class Files(Frame):
         box.setContentsMargins(29,12,29,12)
         top = QHBoxLayout()
         top.setContentsMargins(55,0,0,0)
-        title = QLabel('FILES')
+        self.title = title = QLabel('FILES')
         title.setFont(font(32,True,True))
         top.addWidget(title)
-        top.addStretch()
+        top.addStretch(2)
         self.bars=[]
         for name, kind, fn in [('PLACES','folder',self.locations),('SHELL','terminal',self.shell),('DISKS','disk',self.disks),
                                ('REFRESH','reload',self.refresh),('CLOSE','close',self.close)]:
             key=Key(name,fn,kind,mini=True)
             key.setAccessibleName(name)
             key.setToolTip(name.title())
+            key.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
             self.bars.append(key)
-            top.addWidget(key)
+            top.addWidget(key,1)
+        self.navigation = tuple(self.bars)
         box.addLayout(top)
         box.addSpacing(28)
         split = QSplitter()
@@ -277,6 +279,7 @@ class Files(Frame):
             key = Key(label.upper(),fn,kind,mini=True)
             key.setToolTip(label+'   '+shortcut)
             key.setAccessibleName(label.upper())
+            key.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
             self.bars.append(key)
             bar.addWidget(key)
             if shortcut != 'Return':
@@ -406,11 +409,21 @@ class Files(Frame):
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if not hasattr(self,'bars'):return
+        width,height = self.width(),self.height()
+        self.title.setFont(font(24 if width<620 else 32,True,True))
+        self.title.setVisible(width>=460)
         for button in self.bars:
-            button.setText('' if self.width()<900 else button.accessibleName())
+            button.setText('' if width<900 else button.accessibleName())
+        for button in self.navigation:
+            button.setMaximumWidth(50 if width<900 else 16777215)
         for pane in self.panes:
-            pane.tree.setColumnHidden(1,self.width()<770)
-            pane.capacity.setVisible(self.width()>=810)
+            # A third tiled window can leave less than 400 px of height.
+            # Keep paths, file rows and actions usable at that size.
+            pane.strip.setVisible(height>=516)
+            pane.info.setVisible(height>=440 and width>=560)
+            pane.capacity.setVisible(height>=440 and width>=810)
+            pane.tree.setColumnHidden(1,width<770)
+            pane.tree.header().setVisible(height>=440)
 
     def editor(self, path):
         if not path.is_file():
