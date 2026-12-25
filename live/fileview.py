@@ -295,6 +295,8 @@ FILE_STYLE = """
         QTreeView::item {height:34px;border-bottom:1px solid #0d3421;padding-left:4px}
         QTreeView::item:selected {background:#155835;color:#f4f1d9;border-bottom:1px solid #86ee76}
         QTreeView::item:hover,QMenu::item:selected,QPushButton:hover {background:#155835}
+        /* Keep the console's QAbstractItemView padding out of the header viewport. */
+        QHeaderView {border:none;padding:0}
         QHeaderView::section {background:#092c1a;color:#abcbab;border:none;padding:6px}
         QMenu::item {padding:8px 20px 8px 30px}
         QMenu::separator {background:#216c41;height:1px;margin:4px}
