@@ -1,11 +1,20 @@
 // Aridlin Recovery / Dither Press
 // An elastic ink stroke follows the text caret. Keep the actual glyphs
 // at their original coordinates, including the character under the caret.
-float pressDot(vec2 point, float pitch, float radius) {
-    vec2 grid = point / pitch;
-    grid.x += mod(floor(grid.y), 2.0) * 0.5;
-    float d = length(fract(grid) - 0.5) * pitch;
-    return 1.0 - smoothstep(radius - 0.5, radius + 0.5, d);
+// Aridlin Recovery's Dumb-ass Dither. Each row packs eight ink
+// thresholds into nibbles, least significant on the left. Origin top left.
+const uint pressBroken[8] = uint[8](
+    0x75415120u, 0x75635130u, 0x51735130u, 0x62737430u, 0x62307430u, 0x62407462u, 0x62404162u, 0x75415162u);
+const uint pressDots[8] = uint[8](
+    0x72467246u, 0x31053105u, 0x40124012u, 0x65376537u, 0x72467246u, 0x31053105u, 0x40124012u, 0x65376537u);
+const uint pressRising[8] = uint[8](
+    0x73516240u, 0x07351624u, 0x40735162u, 0x24073516u, 0x62407351u, 0x16240735u, 0x51624073u, 0x35162407u);
+const uint pressFalling[8] = uint[8](
+    0x73516240u, 0x35162407u, 0x51624073u, 0x16240735u, 0x62407351u, 0x24073516u, 0x40735162u, 0x07351624u);
+
+float pressScreen(uint row, int column, float density) {
+    uint threshold = (row >> uint((column & 7) * 4)) & 15u;
+    return step(float(threshold) + .5, density);
 }
 
 void mainImage(out vec4 color, in vec2 pixel) {
@@ -21,6 +30,8 @@ void mainImage(out vec4 color, in vec2 pixel) {
     vec3 site = vec3(.00273,.02519,.01033);
     vec3 rule = vec3(.0152,.150,.0529);
     vec3 ink = iFocus > 0 ? iCursorColor : vec3(.112,.319,.156);
+    int col = int(x);
+    int row = int(y) & 7;
     float margin = min(x, w - x);
     if (y < 38.0) {
         float rise = clamp(x - min(w * .32, 235.), 0., 8.);
@@ -30,7 +41,10 @@ void mainImage(out vec4 color, in vec2 pixel) {
         if (abs(edge - y) < .75) c = rule;
         if (y < 29.) {
             float density = smoothstep(min(.44*w,310.),w,x + y*.64);
-            c = mix(c,ink, .46 * density * pressDot(pixel,4.,1.43));
+            float screenInk = density < .55
+                ? pressScreen(pressBroken[row],col,density*7.)
+                : pressScreen(pressRising[row],col,density*6.);
+            c = mix(c,ink,.49*screenInk);
             // Three stencil cuts and a reversed prompt cut into the same tab.
             float slant = x + .42 * y;
             if (slant < 66.) c = ink;
@@ -49,11 +63,11 @@ void mainImage(out vec4 color, in vec2 pixel) {
     if (pixel.y < 13.) {
         float pos = clamp(iCurrentCursor.x / w,0.,1.);
         float u = (x - 16.) / max(w - 32.,1.);
-        float dash = mod(x + pixel.y*.5,5.);
         float density = clamp(1.-abs(u-pos)*12.,0.,1.);
         vec3 c = paper;
         if (pixel.y < 3.) c = rule;
-        if (u >= 0. && u <= 1. && pixel.y > 4. && pixel.y < 10. && dash < 3.)
+        if (u >= 0. && u <= 1. && pixel.y > 4. && pixel.y < 10. &&
+            pressScreen(pressBroken[row],col,3.+4.*density) > 0.)
             c = mix(rule,ink,density);
         color = vec4(c,1.);
         return;
@@ -61,12 +75,20 @@ void mainImage(out vec4 color, in vec2 pixel) {
     if (margin < 10.) {
         float caret = iCurrentCursor.y - iCurrentCursor.w*.5;
         float level = 1. - smoothstep(0.,max(2.*iCurrentCursor.w,25.),abs(caret-pixel.y));
-        float hatch = step(mod(margin+pixel.y,5.),2.);
+        float hatch = pressScreen(pressFalling[row],col,3.);
         vec3 c = mix(paper,rule,.65*hatch);
         if (margin < 2.) c = mix(rule,ink,level);
         if (x > w-10. && abs(caret-pixel.y) < margin*.65) c = ink;
         color = vec4(c,1.);
         return;
+    }
+
+    // Restrict the quiet screen to the transparent base. Leave glyphs,
+    // selected text, explicitly colored cells and the real alpha intact.
+    if (color.a < .87 && color.a > .83) {
+        float side = max(0., 1. - margin / max(1.,w*.28));
+        float amount = pressScreen(pressDots[row],col,1.+2.*side);
+        color.rgb += vec3(.001,.008,.002) * amount * color.a;
     }
 
     float age = iTime - iTimeCursorChange;
@@ -102,7 +124,7 @@ void mainImage(out vec4 color, in vec2 pixel) {
     float endCap = max(0.0, max(head - along, along - tail)) * 1.55;
     float distanceToEdge = length(vec2(endCap, across)) - radius;
     float shape = 1.0 - smoothstep(-0.7, 0.7, distanceToEdge);
-    float dots = pressDot(pixel, max(3.0, cell * 0.20), radius * 0.26);
+    float dots = pressScreen(pressDots[row],col,7.-6.*u);
     float coverage = mix(1.0, dots, smoothstep(0.06, 0.86, u));
     float fade = 1.0 - smoothstep(0.48, 1.0, t);
     float darkPixel = 1.0 - smoothstep(0.08, 0.36, length(color.rgb - iBackgroundColor));
