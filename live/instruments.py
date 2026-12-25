@@ -95,6 +95,13 @@ class Key(QPushButton):
         self.reverse=screenprint(104,88,bg)
     def sizeHint(self):
         return QSize(94 if self.mini else 160,38 if self.mini else (64 if self.number else 49))
+    def keyPressEvent(self,event):
+        if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter) and not event.modifiers():
+            if not event.isAutoRepeat():self.click()
+            return
+        super().keyPressEvent(event)
+    def highlighted(self):
+        return self.underMouse() or self.hasFocus()
     def enterEvent(self,e):
         super().enterEvent(e)
         if not hasattr(self,'roll'):
@@ -108,7 +115,7 @@ class Key(QPushButton):
     def paintEvent(self,e):
         p=QPainter(self)
         w,h=self.width(),self.height()
-        z=min(18,h//4); active=self.underMouse() or self.hasFocus()
+        z=min(18,h//4); active=self.highlighted()
         high=self.primary or active
         tint=(cream if self.isDown() or (self.primary and active) else leaf) if high else dark
         ink=bg if high else cream
@@ -152,6 +159,38 @@ class Key(QPushButton):
             if a: drawicon(p,self.iconName,12 if self.text() else (w-17)/2,(h-17)/2,17,ink)
             p.drawText(a,0,w-a,h,Qt.AlignmentFlag.AlignCenter,self.text())
         p.end()
+
+class MenuKey(Key):
+    """Numbered rows share one highlight, including under a parked pointer."""
+    def __init__(self,title,act,icon,number,group):
+        super().__init__(title,act,icon,number)
+        self.group=group
+        group.append(self)
+        self.setMouseTracking(True)
+
+    def highlighted(self):
+        focus=self.window().focusWidget()
+        return self.hasFocus() if focus in self.group else self.underMouse()
+
+    def mouseMoveEvent(self,event):
+        if self.window().focusWidget() in self.group and not self.hasFocus():
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+        super().mouseMoveEvent(event)
+
+    def focusInEvent(self,event):
+        super().focusInEvent(event)
+        for key in self.group:key.update()
+
+    def keyPressEvent(self,event):
+        k=event.key()
+        rows=[key for key in self.group if key.isVisible() and key.isEnabled()]
+        if not event.modifiers() and self in rows:
+            i=rows.index(self)
+            targets={Qt.Key.Key_Up:i-1,Qt.Key.Key_Down:i+1,Qt.Key.Key_Home:0,Qt.Key.Key_End:-1}
+            if k in targets:
+                rows[targets[k]%len(rows)].setFocus(Qt.FocusReason.TabFocusReason)
+                return
+        super().keyPressEvent(event)
 
 class Meter(QWidget):
     def __init__(self):
