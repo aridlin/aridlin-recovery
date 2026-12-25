@@ -173,7 +173,7 @@ def accounts_verify(dev):
         for name,status in results: print(name+'   /   '+status)
         print(f"{sum(status=='matches reference' for _,status in results)} of {len(results)} files match.")
         print('\nA match proves equality to your reference, not its authenticity. Use a trusted reference from the same Windows build and update level.')
-def accounts_change(dev, rollback=False):
+def accounts_change(dev, action):
     item=volume(dev)
     raw=sys.stdin.buffer.read(8193)
     if len(raw)>8192: raise ValueError('Request is too large.')
@@ -183,13 +183,19 @@ def accounts_change(dev, rollback=False):
     sys.path.insert(0,'/opt/arid')
     from offline import write_session, transaction, backup, audit
     try:
-        if rollback:
+        if action=='accounts-space':
+            from offline.backup_space import review
+            if set(request)!={'backup'} or not isinstance(request['backup'],str):
+                raise ValueError('Invalid request.')
+            plan=review(item,request['backup'],run)
+            print(json.dumps(dict(plan,uuid=item['uuid'])))
+        elif action=='accounts-rollback':
             if set(request)!={'backup'} or not isinstance(request['backup'],str): raise ValueError('Invalid request.')
             write_session.rollback(item,request['backup'],run)
             print('Rollback completed and verified. Windows volume unmounted.')
         else:
-            if set(request)!={'backup','operation','rid','name'} or not isinstance(request['backup'],str): raise ValueError('Invalid request.')
-            result=write_session.change(item,request['backup'],request['operation'],request['rid'],request['name'],run)
+            if set(request)!={'backup','operation','rid','name','plan'} or not isinstance(request['backup'],str): raise ValueError('Invalid request.')
+            result=write_session.change(item,request['backup'],request['operation'],request['rid'],request['name'],run,request['plan'])
             print('Change completed and verified. Windows volume unmounted.')
             print('Backup: '+result['backup_dir'])
             print('Keep this backup on the external volume for rollback.')
@@ -281,8 +287,7 @@ def main(args):
             else: print('No inspections recorded this session.')
         case ['accounts-list',dev]: accounts_list(dev)
         case ['accounts-verify',dev]: accounts_verify(dev)
-        case ['accounts-change',dev]: accounts_change(dev)
-        case ['accounts-rollback',dev]: accounts_change(dev,True)
+        case ['accounts-change' | 'accounts-rollback' | 'accounts-space',dev]: accounts_change(dev,args[0])
         case ['restart-recovery']:
             sys.path.insert(0,'/opt/arid')
             from recovery_boot import restart

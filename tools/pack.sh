@@ -6,7 +6,7 @@ o="$d/ram/overlay"
 if [[ -e "$o" ]]; then mv "$o" "$d/overlay-$(date +%s%N)"; fi
 mkdir -p "$o/opt/arid/art" "$o/usr/share/fonts/TTF"
 mkdir -p "$o/opt/arid/offline"
-cp offline/{registry,groups,integrity,inspection,audit,account_plan,group_plan,backup,transaction,operations,write_session}.py "$o/opt/arid/offline/"
+cp offline/{registry,groups,integrity,inspection,audit,account_plan,group_plan,backup,backup_space,transaction,operations,write_session}.py "$o/opt/arid/offline/"
 cp -r overlay/. "$o/"
 cp live/*.py live/press.lua live/globe.bin windows/Prepare-NTFS.bat "$o/opt/arid/"
 if [[ -d "$d/gamelinux" ]]; then mkdir -p "$iso/Rookfall"; cp -r "$d/gamelinux/." "$iso/Rookfall/"; fi

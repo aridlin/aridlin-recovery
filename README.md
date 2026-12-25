@@ -101,8 +101,14 @@ establish that a volume is safe to modify. Results can omit unsaved changes.
 until shutdown. No account names or file contents are logged. The offline
 view includes experimental account enable/disable, local Administrators
 membership changes and rollback. Changes require an unmounted, clean NTFS
-volume with hibernation disabled and a separate writable backup volume. A
-verified backup is created before each change; keep it for rollback. Rollback
+volume with hibernation disabled. Read-only inspections create no backup.
+Before an edit, review the size of SAM and its existing transaction logs,
+an allowance for allocation and rollback records, and available space.
+A single eligible unlocked encrypted volume under `/run/media/live` is
+suggested automatically. Otherwise choose a private folder on another
+physical drive with Linux permissions (prefer encrypted ext4, XFS or Btrfs).
+ARIDLOG is shared FAT32 storage and cannot protect account data.
+Keep the verified backup directory and audit file private. Rollback
 is refused if the account database or its registry logs have changed since.
 These write operations require further Windows VM testing before use on an
 installation containing important data. Password clearing is not exposed here.

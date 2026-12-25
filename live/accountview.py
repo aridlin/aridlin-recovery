@@ -86,7 +86,7 @@ class Guide(QWidget):
     """Idle state only. The first log message replaces the guide until a rescan."""
     entries = [
         ('READ ONLY', 'List accounts', 'Inspect local names and Administrators membership on the selected Windows volume.'),
-        ('BACKUP REQUIRED', 'Change account', 'Review the account state and local group controls. A separate drive must hold the verified backup.'),
+        ('BACKUP REQUIRED', 'Change account', 'Only SAM, existing logs and rollback metadata are saved. Review space before applying.'),
         ('RESTORE', 'Roll back', 'Restore a verified backup. Rollback is refused if the database or its registry logs have changed since the saved operation.'),
         ('READ ONLY', 'Compare accessibility', 'Compare accessibility files against a trusted reference from the same Windows build and update level.'),
         ('SESSION ONLY', 'Session audit', 'Review inspection times, volume identifiers and outcomes. This record expires at shutdown.'),
@@ -169,7 +169,7 @@ def account_layout(console, box):
     rescan.setFixedWidth(116)
     pick.addWidget(rescan)
     right.addLayout(pick)
-    info = caption('Changes require a full Windows shutdown and a separate mounted backup drive.',13)
+    info = caption('Fully shut down Windows. Account edits save only SAM, logs and rollback metadata.',13)
     info.setWordWrap(True)
     right.addWidget(info)
     right.addSpacing(3)

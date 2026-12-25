@@ -262,13 +262,32 @@ class Console(Workspace):
             except ValueError:return self.notify('Enter the hexadecimal RID shown in List accounts.')
             name,ok=QInputDialog.getText(self,'Change account','Account name (exactly as listed)')
             if not ok:return
-        backup=QFileDialog.getExistingDirectory(self,'Select a folder on a separate backup drive','/run/media/live')
-        if not backup:return
-        detail=(f'{choice} for {name} (RID {rid:08X}) on {item["path"]}. A verified backup will be saved in {backup}. '
-                'Fully shut down Windows with hibernation disabled first. Changes to group membership affect access and permissions.')
-        if AuthorizationDialog(self,detail).exec():
-            data=json.dumps({'operation':choices[choice],'rid':rid,'name':name,'backup':backup}).encode()
-            self.task(['pkexec',helper,'accounts-change',item['path']],'Changing account',data=data)
+        def measure(folder=''):
+            self.task(['pkexec',helper,'accounts-space',item['path']],'Checking rollback space',review,
+                      json.dumps({'backup':folder}).encode())
+        def review(text):
+            try:plan=json.loads(text.splitlines()[-1])
+            except (ValueError,IndexError):return self.notify('Could not read the backup estimate.')
+            if plan['uuid']!=item.get('uuid'):return self.notify('Volume changed. Rescan and review again.')
+            files=', '.join(plan['files'])
+            size=sum(plan['files'].values())
+            summary=f'{files} ({size:,} bytes) plus rollback records. No disk image.'
+            if 'parent' not in plan:
+                folder=QFileDialog.getExistingDirectory(self,
+                    f'{summary} Choose separate private Linux storage (ext4, XFS or Btrfs).','/run/media/live')
+                if folder:measure(folder)
+                return
+            detail=(f'{choice} for {name} (RID {rid:08X}) on {item["path"]}. {summary}\n'
+                    f'{plan["parent"]}  /  {plan["required"]:,} bytes estimated including allocation and metadata, '
+                    f'{plan["free"]:,} bytes available.\n'
+                    'Keep this sensitive backup private. Fully shut down Windows with hibernation disabled. '
+                    'Group changes affect access and permissions.')
+            if plan['free']<plan['required']:
+                return self.notify('Insufficient backup space. Choose a different drive.\n'+detail)
+            if AuthorizationDialog(self,detail).exec():
+                data=json.dumps(dict(operation=choices[choice],rid=rid,name=name,backup=plan['parent'],plan=plan)).encode()
+                self.task(['pkexec',helper,'accounts-change',item['path']],'Changing account',data=data)
+        measure()
     def rollbackAccount(self):
         item=self.accountVolume()
         if not item:return

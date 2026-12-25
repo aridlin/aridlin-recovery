@@ -13,7 +13,7 @@ from .registry import Hive
 OPERATIONS = {'enable-account', 'disable-account', 'add-administrator', 'remove-administrator'}
 
 
-def backup_location(path, target_device, run):
+def backup_location(path, target_device, run, *, private=False):
     """Require a directory on a separately mounted, persistent block volume."""
     path = Path(path)
     if not path.is_absolute() or path != path.resolve() or not path.is_dir():
@@ -29,6 +29,8 @@ def backup_location(path, target_device, run):
     backup_devices = set(run('lsblk', '-s', '-n', '-r', '-o', 'MAJ:MIN', source).split())
     if not target_devices or not backup_devices or target_devices & backup_devices:
         raise ValueError('Choose a backup volume on a different physical drive.')
+    if private and record['fstype'] not in ('ext2','ext3','ext4','xfs','btrfs'):
+        raise ValueError('Choose ext4, XFS or Btrfs storage that supports private file permissions.')
     return path
 
 
@@ -73,13 +75,17 @@ def writable_windows(item, run):
         os.close(lockfd)
 
 
-def change(item, backup_parent, operation, rid, name, run):
+def change(item, backup_parent, operation, rid, name, run, plan=None):
     if operation not in OPERATIONS or type(rid) is not int or not 0 < rid <= 0xffffffff or not isinstance(name, str) or not name or len(name) > 256:
         raise ValueError('Invalid account operation.')
-    parent = backup_location(backup_parent, item['path'], run)
+    from . import backup_space
+    if not isinstance(plan, dict) or item['uuid'] != plan.get('uuid'):
+        raise ValueError('Review the backup for this volume before applying the change.')
+    parent = backup_location(backup_parent, item['path'], run, private=True)
     with writable_windows(item, run) as sam:
         if sam.stat().st_dev == parent.stat().st_dev:
             raise ValueError('Backup must be on another filesystem.')
+        backup_space.recheck(sam, parent, plan)
         destination = parent / ('arid-backup-' + secrets.token_hex(8))
         result = operations.execute(sam, operation=operation, rid=rid, name=name,
                                     backup_dir=destination, audit_file=parent/'arid-account-audit.jsonl',

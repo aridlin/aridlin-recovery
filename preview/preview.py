@@ -203,7 +203,7 @@ class Preview(Workspace):
         rows=self.session.accounts[vol]
         index=rows.index(user)
         rid,name,state,admin=user
-        if not confirm(self,actions[action-1],f'{name}    /    {vol}\nSave a backup to Archive before applying this change.','BACK UP & APPLY'):return
+        if not confirm(self,actions[action-1],f'{name}    /    {vol}\nArchive / Backups   ·   SAM + SAM.LOG1 + rollback records.\n1.2 MiB estimated   /   1,254 GiB free. No disk image.','BACK UP & APPLY'):return
         snapshots=self.session.backups[vol]
         key=f'{vol}-{len(snapshots)+1:02d}'
         snapshots.append((key,rows.copy()))
