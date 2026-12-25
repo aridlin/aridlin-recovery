@@ -163,6 +163,11 @@ class AccountTiles(QListWidget):
         self.actionRequested.emit(self.selected_user())
 
     def keyPressEvent(self,event):
+        if self.count() and event.key() in (Qt.Key.Key_Home,Qt.Key.Key_End) and not event.modifiers():
+            row=0 if event.key()==Qt.Key.Key_Home else self.count()-1
+            self.setCurrentRow(row,QItemSelectionModel.SelectionFlag.ClearAndSelect)
+            self.scrollToItem(self.item(row))
+            return
         if self.actions_enabled and event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):
             item = self.currentItem()
             if item and item.isSelected() and not event.isAutoRepeat():

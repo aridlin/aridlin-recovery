@@ -8,6 +8,12 @@ Boot a PC from USB, check a drive, copy files and carry the results back into Wi
 
 The native Qt console runs in Hyprland. The Earth rotates using locally stored coastline data. The desktop works offline and includes a basic graphics option for machines that need software rendering.
 
+## Try the interface on Linux
+
+[Download the x86-64 preview](https://github.com/aridlin/aridlin-recovery/releases/download/v0.3.1-preview.1/Aridlin-Preview-Linux-x86_64.tar.gz), extract it and run `./Aridlin-Preview`. Explore the desktop, copy files, save reports and try account changes and rollback. Sample drives and accounts reset on exit. No USB stick or administrator access is needed. A [smaller Python version and checksums](https://github.com/aridlin/aridlin-recovery/releases/tag/v0.3.1-preview.1) are also available.
+
+Use **↑/↓** or **Home/End** to select a tool, **Enter** or **Space** to open it and **Esc** or **Alt+Left** to return. **Tab** and **Shift+Tab** move between controls. See the [preview guide](preview/) for file and terminal shortcuts.
+
 ## Make a recovery stick
 
 Download the ISO, its matching `.iso.sha256` file and the writer for your platform. Keep both image files together on a different drive from the target. Verify the SHA-256 against the release. Both writers copy the complete hybrid layout and verify a full readback.
@@ -72,6 +78,8 @@ If input stops after sign-in, choose a keyboard layout and open **Troubleshoot �
 For the PC's own [Windows Recovery Environment](https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-recovery-environment), hold Shift while selecting **Restart** at the sign-in screen. From a working desktop, **Restart to Recovery** in Recovery.exe requests [Advanced startup](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/shutdown) after confirmation.
 
 ### Offline accounts
+
+The live console remembers permission to list accounts for each attached volume until the console closes. Changes and rollback still require separate approval.
 
 Choose **List accounts**, then select a card with the mouse or arrow keys. A checkmark shows the selected account. **Actions** on a card or Enter opens its account and group controls with the name and RID filled in. Already applied actions are disabled. **Change account** also uses the selected card. Switching volumes or rescanning clears the selection. **Details** shows the inspection output.
 

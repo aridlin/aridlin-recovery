@@ -1,0 +1,131 @@
+"""Walk the public preview with an isolated Qt application and no live helper."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+class PreviewTests(unittest.TestCase):
+    def test_isolated_window(self):
+        subprocess.run([sys.executable,'-I','-B',__file__],check=True,timeout=35)
+
+
+def run():
+    from unittest.mock import patch
+    os.environ['QT_QPA_PLATFORM']='offscreen'
+    sys.path.insert(0,str(ROOT/'preview'))
+    import preview
+    from session import ROOT as volume
+    from PyQt6.QtWidgets import QApplication,QComboBox
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtCore import Qt,QProcess,QTimer
+    from shell import Terminal
+
+    def key(name,modifier=Qt.KeyboardModifier.NoModifier):
+        QTest.qWait(20)
+        target=app.focusWidget()
+        assert target is not None, name
+        QTest.keyClick(target,getattr(Qt.Key,'Key_'+name),modifier)
+        QTest.qWait(20)
+
+    def done():
+        for _ in range(25):
+            if w.busy:w.advance()
+        assert not w.busy
+
+    with patch.object(subprocess,'Popen',side_effect=AssertionError('No system processes')), \
+            patch.object(QProcess,'start',side_effect=AssertionError('No live commands')):
+        app=preview.application()
+        w=preview.Preview()
+        w.show()
+        w.setFocus()
+        QTest.qWait(50)
+        assert not any(b.primary for b in w.navKeys)
+        key('Tab')
+        assert w.navKeys[0].hasFocus()
+        key('Up')
+        assert w.navKeys[-1].hasFocus()
+        key('Home')
+        key('Down')
+        assert w.navKeys[1].hasFocus() and not w.navKeys[0].highlighted()
+        key('Return')
+        assert w.pageTitle.text()=='FILES & IMAGING'
+        key('Escape')
+        assert w.navKeys[1].hasFocus()
+        key('End')
+        key('Space')
+        for _ in range(4):key('Tab')
+        assert app.focusWidget().text()=='OFFLINE ACCOUNTS'
+        key('Return')
+        assert w.pageTitle.text()=='OFFLINE WINDOWS ACCOUNTS'
+        assert isinstance(app.focusWidget(),QComboBox)
+        key('Tab')
+        key('Tab')
+        cards=app.focusWidget()
+        assert isinstance(cards,preview.AccountTiles)
+        key('Home')
+        assert cards.selected_user()[1]=='Morgan'
+        with patch.object(preview.AccountMenu,'exec',return_value=2),patch.object(preview,'confirm',return_value=True):
+            key('Return')
+            assert w.session.accounts['Windows'][0][2]=='disabled'
+            w.rollbackAccount()
+            assert w.session.accounts['Windows'][0][2]=='enabled'
+        w.compareAccessibility()
+        done()
+        w.accountAudit()
+        key('Escape')
+        assert app.focusWidget().text()=='OFFLINE ACCOUNTS'
+        key('Escape')
+        assert w.navKeys[-1].hasFocus()
+
+        key('1')
+        w.vol.setCurrentIndex(1)
+        w.latest.setChecked(True)
+        w.inspect()
+        done()
+        assert 'dirty' in w.session.nodes[volume/'ARIDLOG/NEXT.txt']
+        w.ntfs()
+        QTimer.singleShot(15,lambda:app.activeModalWidget().accept())
+        w.prepareWindows()
+        w.activateWindow()  # The offscreen Qt platform has no window manager.
+        assert 'SCAN' in w.session.nodes[volume/'ARIDLOG/Prepare-NTFS.bat']
+        w.back()
+        key('3')
+        w.driveHealth()
+        w.verify()
+        done()
+        key('Escape')
+        key('4')
+        with patch.object(preview,'confirm',return_value=True):w.toggleRelay()
+        assert w.relay.isVisible()
+        w.relay.click()
+        assert not w.relay.isVisible()
+        w.back()
+        QTest.qWait(40)
+        b=w.openFiles()
+        QTest.qWait(60)
+        left,right=b.panes
+        assert b.active is left
+        left.go('/Windows/Users/Morgan/Documents')
+        left.tree.setCurrentIndex(left.model.index(0,0))
+        key('C',Qt.KeyboardModifier.ControlModifier)
+        key('F6')
+        assert b.active is right
+        key('V',Qt.KeyboardModifier.ControlModifier)
+        path=volume/'Archive/Recovered/notes.txt'
+        assert 'restart' in w.session.nodes[path]
+        with patch.object(b,'warn'):right.go('/etc')
+        assert right.cwd==path.parent
+        term=Terminal(b,w.session,path.parent,None)
+        assert term.execute('cat notes.txt')==w.session.nodes[path]
+        assert term.execute('cat /etc/passwd')=='No such file or folder'
+        assert 'Unknown command' in term.execute('shutdown')
+        assert not any(n in sys.modules for n in ('console','fileops','ntfs_repair','recovery_boot','relay','files'))
+        b.close()
+        w.close()
+
+
+if __name__=='__main__':run()

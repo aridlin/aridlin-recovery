@@ -77,6 +77,24 @@ def check_console():
         backup.assert_not_called()
         prompt.assert_not_called()
 
+        # A cancelled request grants nothing. Reuse approval only for
+        # read-only lists on the same volume and disk attachment.
+        with patch.object(console['AuthorizationDialog'],'exec',side_effect=[0,1,1,1]) as consent, \
+                patch.object(window,'task') as run:
+            window.listAccounts()
+            run.assert_not_called()
+            window.listAccounts()
+            window.listAccounts()
+            assert consent.call_count == 2 and run.call_count == 2
+            window.vol.setCurrentIndex(0)
+            window.listAccounts()
+            window.listAccounts()
+            assert consent.call_count == 3 and run.call_count == 4
+            item=window.vol.currentData()
+            window.vol.setItemData(0,{**item,'disk-seq':2})
+            window.listAccounts()
+            assert consent.call_count == 4 and run.call_count == 5
+
 
 if __name__ == '__main__':
     check_console()

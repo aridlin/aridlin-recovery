@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QTimer, QRectF, QEvent
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QPen
 from PyQt6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel,
                              QSizePolicy, QVBoxLayout, QWidget, QStackedWidget)
-from instruments import art, bg, cream, dark, drawicon, font, Key, leaf, line, mint, poly
+from instruments import art, bg, cream, dark, drawicon, font, Key, MenuKey, leaf, line, mint, poly
 from pressdialog import PressDialog
 from fields import frame
 from dumbass import contours
@@ -142,6 +142,7 @@ def account_layout(console, box):
     box.addLayout(layout,1)
     left.addWidget(Imprint(), 2)
     guide = Guide()
+    actions = []
     for i, (name, action, icon) in enumerate((
         ('List accounts',console.listAccounts,'user'),
         ('Change account',console.changeAccount,'settings'),
@@ -149,7 +150,7 @@ def account_layout(console, box):
         ('Compare accessibility',console.compareAccessibility,'verify'),
         ('Session audit',console.accountAudit,'file')
     ),1):
-        button = Key(name,action,icon,f'{i:02}',i==1)
+        button = MenuKey(name,action,icon,f'{i:02}',actions)
         # Share the available height down to each key's minimum. Otherwise
         # the outer page scrolls over the last action even at 800 x 600.
         button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Ignored)

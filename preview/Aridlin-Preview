@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if [ -x ./runtime/bin/python3.12 ]; then
+    unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+    set -- ./runtime/bin/python3.12
+else
+    set -- python3
+fi
+exec "$1" -I -B -c 'import runpy,sys; sys.path.insert(0,"preview"); runpy.run_path("preview/preview.py",run_name="__main__")'
