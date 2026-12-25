@@ -173,3 +173,13 @@ var open = new PressButton("open") {
 };
 Controls.Add(open);
 ```
+
+## Printed window backdrops
+
+The [Hyprland shaders](hyprland/README.md) print an eight-pixel rising
+screen behind translucent windows and add screened corner details to
+borders. The [Ghostty shader](ghostty/press-warp.glsl) runs independently.
+It uses packed 8 × 8 thresholds from `dumbass.py` for the printed frame,
+cursor trail and a subtle dotted field at `background-opacity = 0.85`.
+For a quieter idle terminal, set `custom-shader-animation = false`.
+This keeps the frame but limits animation to terminal redraws.
