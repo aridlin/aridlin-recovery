@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-from PyQt6.QtCore import QSettings, Qt, QTimer
+from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer
+from PyQt6.QtGui import QImage
+from media import Thumbnails, decode
 from PyQt6.QtTest import QTest
 from app import Explorer, FILE_STYLE, application, fields, operations, local_files, payload, COPY_TOKEN
 
@@ -35,6 +37,7 @@ class TestFiles(unittest.TestCase):
         self.a.write_text('First')
         self.b.write_text('Second')
         config = QSettings(str(base/'settings.ini'),QSettings.Format.IniFormat)
+        Thumbnails.shared().folder = base/'cache'
         settings = patch('app.QSettings', return_value=config)
         settings.start()
         self.addCleanup(settings.stop)
@@ -53,6 +56,68 @@ class TestFiles(unittest.TestCase):
             win.close()
         app.clipboard().clear()
         QTest.qWait(35)
+
+    def test_preview_and_keyboard(self):
+        seen=[]
+        def inspect():
+            dialog=app.activeModalWidget()
+            if dialog:
+                seen.append(dialog.text.toPlainText())
+                QTest.keyClick(dialog, K.Key_Right)
+                QTest.qWait(90)
+                seen.append(dialog.text.toPlainText())
+                QTest.keyClick(dialog, K.Key_Space)
+                if dialog.isVisible():
+                    dialog.reject()
+        QTimer.singleShot(100,inspect)
+        key(K.Key_Space)
+        self.assertEqual(seen,['First','Second'])
+        self.assertEqual(self.p.selected(),[self.b])
+        self.assertTrue(self.p.tree.hasFocus())
+
+    def test_mixed_and_sort(self):
+        for folder in ('Downloads','Documents'):
+            directory=self.left/folder
+            directory.mkdir()
+            old=directory/'a movie.mov'
+            new=directory/'z image.png'
+            old.touch()
+            os.utime(old,(123456,123456))
+            image=QImage(80,40,QImage.Format.Format_RGB32)
+            image.fill(0x335544)
+            self.assertTrue(image.save(str(new)))
+            self.p.go(directory)
+            QTest.qWait(160)
+            self.assertEqual(self.p.model.rows[0].name,new.name)
+        self.p.tree.setCurrentIndex(self.p.model.index(0,0))
+        strip=self.p.strip
+        QTest.mouseClick(strip,Mouse.LeftButton,pos=QPoint(strip.width()-58,34))
+        QTest.qWait(300)
+        self.assertTrue(self.win.mixed)
+        self.assertTrue(self.q.isHidden())
+        self.assertTrue(self.p.rail.hit)
+        self.assertTrue(any(Thumbnails.shared().folder.glob('*.png')))
+        key(K.Key_I,M.ControlModifier|M.ShiftModifier)
+        self.assertEqual(self.p.selected(),[old])
+        key(K.Key_I,M.ControlModifier|M.ShiftModifier)
+        self.assertEqual(self.p.selected(),[new])
+        key(K.Key_M,M.ControlModifier)
+        self.assertFalse(self.win.mixed)
+        self.assertFalse(self.q.isHidden())
+        self.assertEqual(self.p.model.rowCount(),2)
+        self.p.go(self.right)
+        self.p.go(self.left)
+        QTest.qWait(120)
+        self.assertEqual(self.p.model.folder,self.left)
+        self.assertEqual(self.p.model.rowCount(),4)
+        self.assertFalse(self.p.model.descending)
+
+    def test_document(self):
+        import zipfile
+        document=self.left/'example.docx'
+        with zipfile.ZipFile(document,'w') as archive:
+            archive.writestr('word/document.xml','<document><p><t>Hello</t></p></document>')
+        self.assertEqual(decode(document,480)[1],'Hello')
 
     def test_commands_and_filter(self):
         w = self.win

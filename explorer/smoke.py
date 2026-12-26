@@ -29,6 +29,21 @@ try:
             win.grab().save(str(out/'desktop.png'))
             win.missing()
             assert win.active.selected()==[item]
+            win.active.tree.setCurrentIndex(win.active.model.index(str(item)))
+            win.toggle_mixed()
+            app.processEvents()
+            assert win.active.rail.isVisible()
+            win.grab().save(str(out/'mixed.png'))
+            previews=[]
+            def preview():
+                dialog=app.activeModalWidget()
+                if dialog:
+                    previews.append(dialog.text.toPlainText())
+                    dialog.reject()
+            QTimer.singleShot(500,preview)
+            win.preview()
+            assert previews==['verification']
+            win.toggle_mixed()
             win.float_selection()
             assert win.shelf and not win.isVisible()
             win.shelf.grab().save(str(out/'shelf.png'))
@@ -41,7 +56,7 @@ try:
                 print('Detached across two displays', flush=True)
             win.join()
             assert len(win.panes)==2
-            (out/'success.txt').write_text('Copy, rename, compare, missing names, float, copy URL, detach, rejoin')
+            (out/'success.txt').write_text('Copy, rename, compare, missing names, mixed, preview, float, copy URL, detach, rejoin')
         except Exception:
             (out/'error.txt').write_text(traceback.format_exc())
         app.exit(1 if (out/"error.txt").exists() else 0)

@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.aridlin.files"
-    android:versionCode="1" android:versionName="0.1.0">
+    android:versionCode="2" android:versionName="0.2.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-    <application android:allowBackup="false" android:label="Aridlin Files" android:icon="@drawable/mark"
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+    <application android:requestLegacyExternalStorage="true" android:allowBackup="false" android:label="Aridlin Files" android:icon="@drawable/mark"
         android:theme="@style/Press" android:resizeableActivity="true">
+        <provider android:name=".Shared" android:authorities="pl.aridlin.files.shared"
+            android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".Files" android:exported="true" android:documentLaunchMode="always">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

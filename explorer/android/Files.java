@@ -37,8 +37,10 @@ public final class Files extends Press {
     Entry clip;
     Uri clipParent;
     int order, generation;
-    boolean moving, busy, loading, compact;
+    boolean moving, busy, loading, compact, access;
+    Uri sorted;
     ContentResolver resolver;
+    TextDesk editor;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -102,7 +104,7 @@ public final class Files extends Press {
         list.setOnFocusChangeListener((v,focus)->repaint());
         add(shell,list,0,1);
         LinearLayout bottom=box(true);
-        action=key("OPEN FOLDER","folder",()->{if(here()==null)pick();else createMenu();});
+        action=key("OPEN FOLDER","folder",()->{if(here()!=null)createMenu();else if(!access)requestStorage();else pick();});
         paste=key("PASTE","copy",this::paste);
         add(bottom,action,50,1.5f);add(bottom,paste,50,1);
         add(shell,bottom,-2,0);
@@ -121,9 +123,43 @@ public final class Files extends Press {
                 moving=saved.getBoolean("move");
             }
         }else if(getIntent().getData()!=null && hasGrant(getIntent().getData()))trail.add(getIntent().getData());
+        access=Shared.enabled(this);
         refresh();
+        Object retained=getLastNonConfigurationInstance();
+        if(retained instanceof TextDesk.Draft)showEditor((TextDesk.Draft)retained);
+        if(!access && !getPreferences(0).getBoolean("asked",false))requestStorage();
+    }
+    void requestStorage(){
+        getPreferences(0).edit().putBoolean("asked",true).apply();
+        if(Build.VERSION.SDK_INT<30){
+            requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE},21);
+            return;
+        }
+        try{
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:"+getPackageName())));
+        }catch(ActivityNotFoundException e){
+            try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));}
+            catch(ActivityNotFoundException unavailable){error(unavailable);}
+        }
+    }
+    public void onResume(){
+        super.onResume();checkAccess();
+    }
+    public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        super.onRequestPermissionsResult(code,names,results);checkAccess();
+    }
+    void checkAccess(){
+        boolean enabled=Shared.enabled(this);
+        if(enabled!=access){
+            access=enabled;
+            if(!access && clip!=null && Shared.local(clip.uri))clip=null;
+            places();
+        }
     }
     boolean hasGrant(Uri u){
+        if(Shared.local(u))return Shared.roots(this).keySet().stream().anyMatch(f->Shared.uri(f).equals(u));
         for(UriPermission permission:resolver.getPersistedUriPermissions())
             if(root(permission.getUri()).equals(u))return true;
         return false;
@@ -141,7 +177,24 @@ public final class Files extends Press {
             out.putBoolean("busy",busy);
         }
     }
-    public void onDestroy(){worker.shutdown();super.onDestroy();}
+    public Object onRetainNonConfigurationInstance(){return editor==null?null:editor.retain();}
+    public void onDestroy(){
+        if(editor!=null)editor.dismiss();
+        worker.shutdown();super.onDestroy();
+    }
+    void showEditor(TextDesk.Draft draft){
+        if(!isDestroyed() && !isFinishing() && editor==null){
+            editor=new TextDesk(this,draft);editor.show();
+        }
+    }
+    void edit(Entry e){
+        worker.execute(()->{
+            try{
+                TextDesk.Draft draft=TextDesk.load(resolver,e);
+                runOnUiThread(()->showEditor(draft));
+            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed())error(error);});}
+        });
+    }
     Uri here(){return trail.isEmpty()?null:trail.get(trail.size()-1);}
     void message(String s){status.setText(s);}
     void error(Exception e){
@@ -167,6 +220,7 @@ public final class Files extends Press {
     }
     Uri root(Uri tree){return DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));}
     ArrayList<Entry> read(Uri parent,boolean children)throws IOException{
+        if(Shared.local(parent))return new Shared.Store(this).read(parent,children);
         ArrayList<Entry> output=new ArrayList<>();
         Uri uri=children?DocumentsContract.buildChildDocumentsUriUsingTree(parent,DocumentsContract.getDocumentId(parent)):parent;
         try(Cursor c=resolver.query(uri,COL,null,null,null)){
@@ -185,7 +239,7 @@ public final class Files extends Press {
         final int request=++generation;
         loading=true;
         entries.clear();filter.setText("");
-        action.setText(parent==null?"OPEN FOLDER":"NEW");
+        action.setText(parent==null?(access?"ADD FOLDER":"ALLOW ACCESS"):"NEW");
         title.setText(parent==null?"PLACES":"…");
         message(busy?"Working…":clip==null?"":(moving?"MOVE   /   ":"COPY   /   ")+clip.name);
         paste.setEnabled(clip!=null && parent!=null && !busy);
@@ -195,6 +249,11 @@ public final class Files extends Press {
                 ArrayList<Entry> found=new ArrayList<>();
                 String name="PLACES";
                 if(parent==null){
+                    Shared.Store volumes=new Shared.Store(this);
+                    for(File volume:volumes.roots.keySet()){
+                        try{found.addAll(volumes.read(Shared.uri(volume),false));}
+                        catch(IOException unavailable){ /* volume was removed */ }
+                    }
                     for(UriPermission grant:resolver.getPersistedUriPermissions()){
                         try{found.addAll(read(root(grant.getUri()),false));}
                         catch(Exception unavailable){ /* disconnected provider */ }
@@ -208,6 +267,10 @@ public final class Files extends Press {
                 runOnUiThread(()->{
                     if(isDestroyed() || request!=generation)return;
                     loading=false;entries.addAll(items);title.setText(caption);
+                    if(!Objects.equals(sorted,parent)){
+                        order=caption.matches("(?i)downloads?|documents")?2:0;
+                        sorted=parent;
+                    }
                     applyFilter();focusList();
                 });
             }catch(Exception e){
@@ -227,13 +290,14 @@ public final class Files extends Press {
         shown.clear();
         for(Entry item:entries)if(item.name.toLowerCase(Locale.ROOT).contains(query))shown.add(item);
         shown.sort((a,b)->{
-            if(a.folder()!=b.folder())return a.folder()?-1:1;
+            if(here()==null && Shared.local(a.uri)!=Shared.local(b.uri))return Shared.local(a.uri)?-1:1;
+            if(order!=2 && a.folder()!=b.folder())return a.folder()?-1:1;
             return order==1?Long.compare(b.bytes,a.bytes):order==2?Long.compare(b.modified,a.modified):
                 a.name.compareToIgnoreCase(b.name);
         });
         ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
         info.setText(loading?"READING…":shown.isEmpty()?(query.isEmpty()?(here()==null?
-            "CHOOSE A FOLDER TO BEGIN":"EMPTY FOLDER"):"NO MATCHES"):
+            "ALLOW STORAGE OR ADD A FOLDER":"EMPTY FOLDER"):"NO MATCHES"):
             shown.size()+"   /   "+new String[]{"NAME","SIZE","MODIFIED"}[order]);
     }
     void find(){
@@ -260,6 +324,13 @@ public final class Files extends Press {
     public void onBackPressed(){if(filter.length()>0){filter.setText("");focusList();}else if(here()!=null)up();else super.onBackPressed();}
     void open(Entry e){
         if(e.folder()){trail.add(e.uri);refresh();return;}
+        if((e.type!=null && e.type.startsWith("text/")) ||
+            e.name.matches("(?i).*\\.(md|txt|log|ini|conf|yaml|yml|json|xml|csv|java|py|js|css|toml|sh|kt|c|cpp|h|hpp|ts|jsx|tsx|go|rs|rb|lua|sql|cs|php|dart|gradle|vim|ps1)$")){
+            edit(e);return;
+        }
+        external(e);
+    }
+    void external(Entry e){
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(e.uri,e.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
         catch(RuntimeException ex){error(ex);}
     }
@@ -271,6 +342,7 @@ public final class Files extends Press {
     }
     void menu(){
         Sheet s=new Sheet("WORKSPACE");
+        s.action(access?"STORAGE ACCESS":"ALLOW ALL FILES","folder",this::requestStorage);
         s.action("FILTER     Ctrl+F","sort",this::find);
         s.action("PLACES     Ctrl+P","folder",this::places);
         s.action("SORT BY "+new String[]{"SIZE","MODIFIED","NAME"}[order],"sort",()->{order=(order+1)%3;applyFilter();});
@@ -288,7 +360,7 @@ public final class Files extends Press {
     }
     void help(){
         Sheet s=new Sheet("SHORTCUTS");
-        for(String row:new String[]{"J / K    Select next / previous","H / L    Up / open","Space    Actions","Ctrl+K   Menu","Ctrl+P   Places","Ctrl+F   Filter","Ctrl+O   Choose folder","Ctrl+N   New item","Ctrl+T   New window","Ctrl+C / X / V   Copy / cut / paste","F2       Rename","Del      Delete","F5       Refresh"}){
+        for(String row:new String[]{"J / K    Select next / previous","H / L    Up / open","Space    Actions","Ctrl+K   Menu","Ctrl+P   Places","Ctrl+F   Filter","Ctrl+O   Choose folder","Ctrl+N   New item","Ctrl+T   New window","Ctrl+C / X / V   Copy / cut / paste","F2       Rename","F4       Edit text","Del      Delete","F5       Refresh"}){
             s.addText(text(row,13,CREAM));
         }
         s.action("BACK","up",()->{});s.show();
@@ -297,12 +369,15 @@ public final class Files extends Press {
         Sheet s=new Sheet(e.name);
         s.action("OPEN","open",()->open(e));
         if(here()==null){
-            s.action("FORGET FOLDER","trash",()->forget(e));s.show();return;
+            if(!Shared.local(e.uri))s.action("FORGET FOLDER","trash",()->forget(e));
+            s.show();return;
         }
         s.action("COPY","copy",()->take(e,false));
         s.action("CUT","file",()->take(e,true));
         s.action("RENAME","sort",()->name(e,false));
         if(!e.folder()){
+            s.action("EDIT TEXT    F4","file",()->edit(e));
+            s.action("OPEN WITH","open",()->external(e));
             s.action("SHARE","open",()->share(e));
             s.action("SHA-256","check",()->task(()->hash(e.uri)));
         }
@@ -335,9 +410,15 @@ public final class Files extends Press {
             if(entry!=null && value.equals(entry.name))return;
             task(()->{
                 checkName(parent,value);
-                Uri done=entry!=null?DocumentsContract.renameDocument(resolver,entry.uri,value):
-                    DocumentsContract.createDocument(resolver,parent,folder?DIR:"text/plain",value);
+                Uri done;
+                if(entry==null)done=create(parent,folder?DIR:"text/plain",value);
+                else if(Shared.local(parent))done=new Shared.Store(this).move(entry.uri,parent,value);
+                else done=DocumentsContract.renameDocument(resolver,entry.uri,value);
                 if(done==null)throw new IOException("Could not save this name.");
+                if(entry==null && !folder)runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    Entry file=new Entry();file.uri=done;file.type="text/plain";file.name=value;edit(file);
+                });
                 return entry!=null?"Renamed":"Created";
             });
         };
@@ -352,7 +433,8 @@ public final class Files extends Press {
         if(e.folder())s.addText(text("Includes everything inside.",13,CREAM));
         s.action("CANCEL","up",()->{});
         s.action("DELETE","trash",()->task(()->{
-            if(!DocumentsContract.deleteDocument(resolver,e.uri))throw new IOException("Delete failed.");
+            if(Shared.local(e.uri))new Shared.Store(this).remove(e.uri);
+            else if(!DocumentsContract.deleteDocument(resolver,e.uri))throw new IOException("Delete failed.");
             return "Deleted";
         }));
         s.show();
@@ -363,7 +445,16 @@ public final class Files extends Press {
         message((move?"CUT    /    ":"COPY    /    ")+item.name);
         paste.setEnabled(true);paste.setAlpha(1f);
     }
+    Uri create(Uri parent,String type,String name)throws IOException{
+        if(Shared.local(parent))return new Shared.Store(this).create(parent,type,name);
+        return DocumentsContract.createDocument(resolver,parent,type,name);
+    }
+    String identity(Uri item){
+        if(Shared.local(item))return item.toString();
+        return item.getAuthority()+"/"+DocumentsContract.getDocumentId(item);
+    }
     void checkName(Uri dir,String name)throws IOException{
+        if(Shared.local(dir)){new Shared.Store(this).child(dir,name);return;}
         for(Entry item:read(dir,true))if(item.name.equals(name))throw new IOException("Name already in use: "+name);
     }
     void paste(){
@@ -373,13 +464,20 @@ public final class Files extends Press {
         if(item==null || dest==null || busy)return;
         task(()->{
             checkName(dest,item.name);
-            if(item.folder() && item.uri.getAuthority().equals(dest.getAuthority()) &&
-                (DocumentsContract.getDocumentId(item.uri).equals(DocumentsContract.getDocumentId(dest))
-                || DocumentsContract.isChildDocument(resolver,item.uri,dest)))
-                throw new IOException("Choose a folder outside the source.");
+            boolean same=item.uri.getAuthority().equals(dest.getAuthority());
+            if(item.folder() && same){
+                boolean inside;
+                if(Shared.local(dest)){
+                    Shared.Store store=new Shared.Store(this);
+                    inside=store.file(dest).toPath().startsWith(store.file(item.uri).toPath());
+                }else inside=identity(item.uri).equals(identity(dest)) ||
+                    DocumentsContract.isChildDocument(resolver,item.uri,dest);
+                if(inside)throw new IOException("Choose a folder outside the source.");
+            }
             if(move){
-                if(!item.uri.getAuthority().equals(dest.getAuthority()) ||
-                    DocumentsContract.moveDocument(resolver,item.uri,parent,dest)==null)
+                if(!same)throw new IOException("Use Copy between providers.");
+                if(Shared.local(dest))new Shared.Store(this).move(item.uri,dest,item.name);
+                else if(DocumentsContract.moveDocument(resolver,item.uri,parent,dest)==null)
                     throw new IOException("Move unavailable. Use Copy instead.");
                 runOnUiThread(()->clip=null);
                 return "Moved";
@@ -389,21 +487,21 @@ public final class Files extends Press {
         });
     }
     void copy(Entry item,Uri dest,Set<String> visited)throws Exception{
-        if(item.folder() && !visited.add(DocumentsContract.getDocumentId(item.uri)))
+        if(item.folder() && !visited.add(identity(item.uri)))
             throw new IOException("Recursive folder. Copy stopped.");
         if(item.folder() && visited.size()>128)throw new IOException("Folder is too deep.");
         ArrayList<Entry> children=item.folder()?read(item.uri,true):null;
-        Uri out=DocumentsContract.createDocument(resolver,dest,item.type,item.name);
+        Uri out=create(dest,item.type,item.name);
         if(out==null)throw new IOException("Cannot create "+item.name);
         if(item.folder()){
-            visited.add(DocumentsContract.getDocumentId(out));
+            visited.add(identity(out));
             for(Entry entry:children)copy(entry,out,visited);
-            visited.remove(DocumentsContract.getDocumentId(item.uri));
-            visited.remove(DocumentsContract.getDocumentId(out));
+            visited.remove(identity(item.uri));
+            visited.remove(identity(out));
             return;
         }
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=resolver.openInputStream(item.uri);OutputStream os=resolver.openOutputStream(out)){
+        try(InputStream in=resolver.openInputStream(item.uri);OutputStream os=Shared.local(out)?new FileOutputStream(new Shared.Store(this).file(out)):resolver.openOutputStream(out)){
             byte[] buf=new byte[65536];int n;
             while((n=in.read(buf))!=-1){os.write(buf,0,n);digest.update(buf,0,n);}
         }
@@ -467,6 +565,7 @@ public final class Files extends Press {
             if(file!=null && list.hasFocus()){
                 if(k==KeyEvent.KEYCODE_L || k==KeyEvent.KEYCODE_DPAD_RIGHT){open(file);return true;}
                 if(k==KeyEvent.KEYCODE_SPACE){options(file);return true;}
+                if(k==KeyEvent.KEYCODE_F4 && !file.folder()){edit(file);return true;}
                 if(k==KeyEvent.KEYCODE_F2){name(file,false);return true;}
                 if(k==KeyEvent.KEYCODE_FORWARD_DEL){remove(file);return true;}
             }

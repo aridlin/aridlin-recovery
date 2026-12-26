@@ -74,6 +74,15 @@ class Job(QThread):
 
 class Pane(QWidget):
     treeType = Tree
+
+    def make_model(self):
+        model = QFileSystemModel(self)
+        self.provider = Icons()
+        model.setIconProvider(self.provider)
+        model.setFilter(QDir.Filter.AllEntries | QDir.Filter.NoDotAndDotDot |
+                        QDir.Filter.Hidden | QDir.Filter.System)
+        return model
+
     def __init__(self, owner, initial, number):
         super().__init__()
         self.owner = owner
@@ -99,11 +108,7 @@ class Pane(QWidget):
         self.tree = self.treeType()
         self.tree.phase = int(number)*1.6
         fields.frame(self.tree)
-        self.model = QFileSystemModel(self)
-        self.provider = Icons()
-        self.model.setIconProvider(self.provider)
-        self.model.setFilter(QDir.Filter.AllEntries | QDir.Filter.NoDotAndDotDot |
-                             QDir.Filter.Hidden | QDir.Filter.System)
+        self.model = self.make_model()
         self.tree.setModel(self.model)
         self.tree.setRootIsDecorated(False)
         self.tree.setItemsExpandable(False)
