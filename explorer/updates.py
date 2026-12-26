@@ -15,7 +15,7 @@ import time
 import urllib.request
 import zipfile
 
-VERSION = '0.3.2'
+VERSION = '0.3.3'
 ROOT = Path(__file__).resolve().parents[1]
 REPO = 'aridlin/aridlin-recovery'
 FEED = f'https://api.github.com/repos/{REPO}/releases?per_page=100'

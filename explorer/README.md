@@ -37,7 +37,7 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Alt+Enter · Ctrl+G | File details · Git inspection |
 | F9 or Ctrl+Alt+T · F4 | Terminal in active folder · styled Neovim |
 
-Drag from an unselected row or the icon gutter to select a range. Hold at the top or bottom edge to scroll. Ctrl-click toggles individual rows and Shift-click extends the range. Drag selected names to transfer the group. In Mixed view you can also sweep across thumbnails. Ctrl+A finishes loading the matching previews before selecting them. Esc cancels.
+Drag from an unselected row or the icon gutter to select a range. Hold at the top or bottom edge to scroll. Ctrl-click toggles individual rows and Shift-click extends the range. Drag selected names to transfer the group. In Mixed view you can also sweep across thumbnails. **Ctrl+A** selects the entire filtered list, including items without thumbnails.
 
 Hold the middle mouse button, then left-click a file. The source window hides. Drag from the small **Drag files** handle into another application, or use Copy to put the files on the system clipboard. Dragging the strip at the top moves the shelf. Restore or Esc brings back the original pane. Files stay in place. The desktop compositor may choose the final position, particularly on Wayland.
 
@@ -53,7 +53,7 @@ In a Git working tree, use the Git button for local status, unstaged or staged d
 
 ### Find a clip or document
 
-Downloads and Documents open newest first. Other folders open by name. Middle-click the drive or folder emblem in the active pane or choose **Layout → Mixed view**. Only items with decoded thumbnails appear. Connected previews fit their own proportions as you scroll. Return to Details to see all files and folders. The other pane keeps its folder. Scroll over either side, click a thumbnail to select its row, or double-click it for a larger preview. Click the **Mixed** heading once to isolate videos, again for images and once more to see everything.
+Downloads and Documents open newest first. Other folders open by name. Middle-click the drive or folder emblem in the active pane or choose **Layout → Mixed view**. The left side keeps the full sortable Details list and its normal row height. Only visible rows with a working thumbnail get a connector and a preview on the right. The other pane keeps its folder. Scroll over either side, click a thumbnail to select its row, or double-click it for a larger preview. Click the **Mixed** heading or press **Ctrl+Shift+I** to cycle between videos, images and all previews. This filters only the right side.
 
 Press **Space** in either view. Use **Left / Right** or **J / K** to browse the folder with the preview open. Press **Space** again to return. Text and archive previews are excerpts. Office previews use embedded thumbnails or extracted text. PDF previews use the first page with Poppler. Video playback is silent and requires FFmpeg. On Linux, install FFmpeg, Poppler's `pdftoppm` and icoutils' `wrestool` for video, PDF and EXE previews. Windows can use the installed Shell thumbnail providers and reads EXE icon resources in a separate process.
 
@@ -65,7 +65,9 @@ Select files, press **Ctrl+B**, then change folders and do it again. The basket 
 
 ### Work across displays
 
-**Layout** switches between Auto, Big screen with a Places rail, and Laptop with a compact toolbar. Auto uses the rail from 1220 pixels wide when height permits. Size constraints take precedence on small displays. Use **Layout → Detach to** to choose a monitor or press **Ctrl+Shift+S** for the next screen. The two panes keep their paths, selections, filters and link for transfers and comparisons. Use the same shortcut again to rejoin. **Ctrl+T** opens an independent window. Use Split there to add a second pane.
+**Layout → Laptop** puts navigation on the left and file actions on the right. The drive artwork shares the tab row and Details uses 32-pixel rows. Press **Ctrl+\** or click **Focus** to expand the active pane. **Both** restores the split. Below 890 pixels wide, use **Switch**, **F6** or **Ctrl+1 / Ctrl+2** to move between folders. Both keep their tabs and selections.
+
+**Auto** uses Big screen with a Places sidebar at 1220 × 790 and above. Smaller windows use Laptop. Use **Layout → Detach to** to choose a monitor or press **Ctrl+Shift+S** for the next screen. The two panes keep their paths, selections, filters and link for transfers and comparisons. Use the same shortcut again to rejoin. **Ctrl+T** opens an independent window. Use Split there to add a second pane.
 
 For a quick folder comparison, **Ctrl+Shift+M** selects visible entries whose names are missing on the other side. For an exact comparison, select one file on each side or two together, then press **Ctrl+Shift+V**. Copies of regular files are verified with SHA-256. A conflict stops the operation without overwriting an existing item. Escape requests cancellation between files or blocks. Completed files and partial directory trees can remain. Moves use same-volume rename. Across volumes copy first, verify, then trash the originals. Delete requires confirmation and an available system trash.
 

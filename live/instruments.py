@@ -31,6 +31,10 @@ def drawicon(p,kind,x,y,s,c):
     def path(*coords):p.drawPolyline(poly(list(zip(coords[::2],coords[1::2]))))
     def ring(x,y,r):p.drawEllipse(QPointF(x,y),r,r)
     shapes = {
+        'pin':[(7,3,17,3,16,11,20,15,4,15,8,11,7,3),(12,15,12,22)],
+        'focus':[(2,9,2,3,9,3),(15,3,22,3,22,9),(22,15,22,21,15,21),(9,21,2,21,2,15),(8,9,16,9,16,15,8,15,8,9)],
+        'both':[(2,4,22,4,22,20,2,20,2,4),(12,4,12,20)],
+        'keys':[(1,5,23,5,23,19,1,19,1,5),(7,16,17,16)]+[(x,y,x+.45,y) for y in (9,12.5) for x in (5,9.5,14,18.5)],
         'terminal':[(2,4,22,4,22,20,2,20,2,4),(6,9,9,12,6,15),(12,15,17,15)],
         'usb':[(7,8,7,22,17,22,17,8,7,8),(9,8,9,2,15,2,15,8),(10,18,14,18)],
         'sd':[(5,2,16,2,20,7,20,22,5,22,5,2),(8,5,8,10),(11,5,11,10),(14,5,14,10)],
@@ -244,6 +248,7 @@ class Meter(QWidget):
         p.end()
 
 class Frame(QWidget):
+    compactFrame=False
     def __init__(self):
         super().__init__()
         self.stamp=QPixmap(str(art/'press_rule.png'))
@@ -261,6 +266,7 @@ class Frame(QWidget):
         p.drawPixmap(-392,0,self.dots)
         p.restore()
         p.save()
+        if self.compactFrame:p.translate(0,-20)
         p.setOpacity(.24)
         p.setClipRegion(QRegion(poly([(12,73),(191,73),(12,184)]).toPolygon()))
         p.drawPixmap(0,73,203,119,self.fold)
@@ -269,9 +275,11 @@ class Frame(QWidget):
         for x in [0,w-12]: p.drawTiledPixmap(x,0,12,h,self.track)
         p.setOpacity(1)
         p.setPen(QPen(QColor(line),1))
-        p.drawPolyline(poly([(26,72),(w*.26,72),(w*.26+15,57),(w-240,57)]))
-        p.drawLine(26,h-64,w-26,h-64)
-        p.drawTiledPixmap(w-181,h-68,155,8,self.stamp)
+        top,step,bottom=(52,6,h-38) if self.compactFrame else (72,15,h-64)
+        p.drawPolyline(poly([(26,top),(w*.26,top),(w*.26+step,top-step),(w-240,top-step)]))
+        p.drawLine(26,bottom,w-26,bottom)
+        p.drawTiledPixmap(w-181,bottom-4,155,8,self.stamp)
+        if self.compactFrame:p.translate(0,-8)
         p.setBrush(QColor(leaf));p.setPen(Qt.PenStyle.NoPen)
         for x in (0,10,20):
             p.drawPolygon(poly([(33+x,47),(43+x,23),(50+x,23),(40+x,47)]))

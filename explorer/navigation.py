@@ -181,7 +181,6 @@ class Tab:
     sort: tuple=()
     mixed: bool=False
     media: int=0
-    goal: int=18
 
 
 class CloseTab(QAbstractButton):
@@ -298,7 +297,7 @@ class Tabs(QTabBar):
         t.query=p.search.text()
         t.scroll=p.tree.verticalScrollBar().value()
         t.sort=p.model.column,p.model.descending
-        t.mixed,t.media,t.goal=p.model.mixed,p.model.media,p.model.goal
+        t.mixed,t.media=p.model.mixed,p.model.media
 
     def change(self,i):
         if i<0 or not self.tabData(i) or self.tabData(i) is self.live:return
@@ -327,10 +326,6 @@ class Tabs(QTabBar):
     def restore(self):
         t,p=self.pending,self.pane
         if not t or p.model.token or p.cwd!=t.folder:return
-        if p.model.mixed and p.model.has_more and len(p.model.rows)<t.goal:
-            p.model.goal=max(p.model.goal,t.goal)
-            if not p.model.collect.isActive():p.model.collect.start(1)
-            return
         self.pending=None
         flags=QItemSelectionModel.SelectionFlag
         sel=p.tree.selectionModel()

@@ -14,7 +14,7 @@ def assemble(runtime_dir, out):
     root = Path(__file__).resolve().parents[1]
     out.mkdir(parents=True, exist_ok=True)
     name = 'Aridlin-Files'
-    payload = [root/'explorer'/n for n in ('app.py','updates.py','embedded.py','embedded.lua','operations.py','shelf.py','commands.py','preview.py','media.py','directory.py','navigation.py','places.py','repository.py','folderart.py')]
+    payload = [root/'explorer'/n for n in ('app.py','laptop.py','updates.py','embedded.py','embedded.lua','operations.py','shelf.py','commands.py','preview.py','media.py','directory.py','navigation.py','places.py','repository.py','folderart.py')]
     payload += [root/'live'/(n+'.py') for n in (
         'files','fileops','fileview','instruments','dumbass','platters','volumes','fields','pressdialog','pressmenu')]
     payload += [root/'live/press.lua',root/'dither-press/components.py',root/'desktop/titlebar.py']

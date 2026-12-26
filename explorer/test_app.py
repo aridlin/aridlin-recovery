@@ -43,6 +43,7 @@ class TestFiles(unittest.TestCase):
         settings.start()
         self.addCleanup(settings.stop)
         self.win = Explorer([self.left,self.right])
+        self.win.resize(1320,820)
         self.win.show()
         QTest.qWait(180)
         self.p,self.q = self.win.panes
@@ -164,9 +165,11 @@ class TestFiles(unittest.TestCase):
         self.assertTrue(self.win.mixed)
         self.assertTrue(self.q.isHidden())
         self.assertTrue(self.p.rail.hit)
+        self.assertEqual(self.p.tree.rowHeight(self.p.model.index(0,0)),53)
         self.assertTrue(any(Thumbnails.shared().folder.glob('*.png')))
         key(K.Key_I,M.ControlModifier|M.ShiftModifier)
-        self.assertEqual(self.p.model.rowCount(),0)
+        self.assertEqual(self.p.model.rowCount(),2)
+        self.assertFalse(self.p.rail.hit)
         key(K.Key_I,M.ControlModifier|M.ShiftModifier)
         self.assertEqual(self.p.selected(),[new])
         key(K.Key_M,M.ControlModifier)
@@ -261,49 +264,112 @@ class TestFiles(unittest.TestCase):
         self.assertEqual(p.cwd,self.left)
         self.assertTrue(self.b.exists())
 
+    def test_laptop_workspace(self):
+        w=self.win
+        w.set_layout('Laptop')
+        for width,height,rows in ((1366,720,14),(1280,660,12),(1024,580,10),(800,500,7),(568,432,5)):
+            w.resize(width,height)
+            QTest.qWait(70)
+            self.assertTrue(w.laptop)
+            self.assertEqual(self.q.isVisible(),width>=890)
+            self.assertTrue(self.p.isVisible())
+            self.assertEqual(self.p.strip.height(),38)
+            self.assertGreaterEqual(self.p.tree.viewport().height()//self.p.tree.rowHeight(self.p.model.index(0,0)),rows)
+            for button in w.tools+w.bottom:
+                self.assertTrue(button.isVisible())
+                self.assertTrue(w.browser.rect().contains(button.geometry()))
+                self.assertFalse(button.geometry().intersects(w.split.geometry()))
+        key(K.Key_F6)
+        self.assertIs(w.active,self.q)
+        self.assertTrue(self.q.isVisible())
+        self.assertTrue(self.p.isHidden())
+        key(K.Key_1,M.ControlModifier)
+        self.assertIs(w.active,self.p)
+        w.resize(1280,720)
+        QTest.qWait(70)
+        QTest.mouseClick(w.focus_key,Mouse.LeftButton)
+        self.assertTrue(self.q.isHidden())
+        key(K.Key_F6)
+        self.assertTrue(self.q.isVisible())
+        self.assertTrue(self.p.isHidden())
+        key(K.Key_Backslash,M.ControlModifier)
+        self.assertTrue(self.p.isVisible() and self.q.isVisible())
+        self.assertEqual(self.p.selected(),[self.a])
+        w.resize(1440,900)
+        w.set_layout('Big screen')
+        QTest.qWait(60)
+        self.assertFalse(self.p.compact)
+        self.assertEqual(self.p.strip.height(),68)
+        self.assertEqual(self.p.tree.rowHeight(self.p.model.index(0,0)),53)
+        self.assertTrue(w.sidebar.isVisible())
+
     def test_mixed_pages_and_layout(self):
         from preview import arrange
         from PyQt6.QtCore import QSize
         for width in (160,330,430,700,1100):
             sizes=[QSize(w,h) for w,h in [(1,480),(132,77),(320,320),(80,200),(480,10),(220,330),(24,24)]]
             boxes=[]
-            y=0
-            for height,rect,_ in arrange(width,sizes):
-                r=rect.translated(0,y)
-                self.assertTrue(r.isValid() and r.right()<width and r.top()>=0)
-                self.assertFalse(any(r.intersects(b) for b in boxes))
-                boxes.append(r)
-                y+=height
+            for rect,_,_ in arrange(width,420,[(n*53+26,s) for n,s in enumerate(sizes)]):
+                self.assertTrue(rect.isValid() and rect.right()<width and rect.top()>=0 and rect.bottom()<420)
+                self.assertFalse(any(rect.intersects(b) for b in boxes))
+                boxes.append(rect)
+            self.assertEqual(len(boxes),len(sizes))
             self.assertGreater(len({b.height() for b in boxes}),2)
         (self.left/'bad.png').write_text('bad')
+        (self.left/'Archive').mkdir()
         for n in range(26):
             im=QImage(50+n,100+n,QImage.Format.Format_RGB32)
             im.fill(0x235633)
             self.assertTrue(im.save(str(self.left/f'photo{n:02}.png')))
+        self.win.set_layout('Laptop')
+        self.win.resize(1280,660)
         self.win.refresh()
-        QTest.qWait(250)
+        QTest.qWait(300)
+        p=self.p
+        model=p.model
+        before=[x.name for x in model.rows]
+        self.assertEqual(len(before),30)
+        height=p.tree.rowHeight(model.index(0,0))
         self.win.toggle_mixed()
-        QTest.qWait(660)
-        model=self.p.model
-        self.assertEqual(len(model.rows),18)
-        bar=self.p.tree.verticalScrollBar()
+        QTest.qWait(600)
+        self.assertEqual([x.name for x in model.rows],before)
+        self.assertEqual(p.tree.rowHeight(model.index(0,0)),height)
+        def onscreen():
+            return [n for n,r in enumerate(model.rows) if r.name.startswith('photo') and
+                    p.tree.visualRect(model.index(n,0)).intersects(p.tree.viewport().rect())]
+        rail=p.rail
+        first=onscreen()
+        self.assertGreater(len(first),3)
+        self.assertEqual([n for _,n in rail.hit],first)
+        self.assertLessEqual(len(rail.visible_keys),len(first)+1)
+        bar=p.tree.verticalScrollBar()
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QWheelEvent
+        wheel=QWheelEvent(QPointF(80,100),QPointF(80,100),QPoint(),QPoint(0,-120),
+                          Mouse.NoButton,M.NoModifier,Qt.ScrollPhase.NoScrollPhase,False)
+        app.sendEvent(rail,wheel)
+        QTest.qWait(170)
+        self.assertGreater(bar.value(),0)
+        self.assertEqual([n for _,n in rail.hit],onscreen())
         bar.setValue(bar.maximum())
         QTest.qWait(550)
-        self.assertEqual([x.name for x in model.rows],[f'photo{n:02}.png' for n in range(26)])
-        self.win.toggle_mixed()
-        self.assertEqual(len(model.rows),29)
-        self.win.toggle_mixed()
-        QTest.qWait(240)
-        rail=self.p.rail
-        hits=dict((n,tile.center()) for tile,n in rail.hit)
+        last=onscreen()
+        self.assertTrue(set(first).isdisjoint(last))
+        self.assertEqual([n for _,n in rail.hit],last)
+        hits=[tile.center() for tile,_ in rail.hit]
         QTest.mousePress(rail,Mouse.LeftButton,pos=hits[0])
         QTest.mouseMove(rail,hits[2],20)
         QTest.mouseRelease(rail,Mouse.LeftButton,pos=hits[2])
-        self.assertEqual(len(self.p.selected()),3)
+        self.assertEqual(len(p.selected()),3)
         key(K.Key_A,M.ControlModifier)
-        QTest.qWait(350)
-        self.assertEqual(len(self.p.selected()),26)
-        self.assertIn("26 SELECTED",self.p.info.text())
+        self.assertEqual(len(p.selected()),30)
+        self.assertIn("30 SELECTED",p.info.text())
+        key(K.Key_I,M.ControlModifier|M.ShiftModifier)
+        self.assertFalse(rail.hit)
+        self.assertEqual(len(p.selected()),30)
+        self.assertEqual([r.name for r in model.rows],before)
+        self.win.toggle_mixed()
+        self.assertEqual(len(p.selected()),30)
 
     def test_places_inventory(self):
         from places import linux_devices
