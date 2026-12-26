@@ -1,4 +1,5 @@
 """Dual-pane layout, controls and navigation shared by both file models."""
+from functools import lru_cache
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMessageBox,
@@ -9,14 +10,23 @@ from pressdialog import PressDialog
 from instruments import Frame, Key, drawicon, font, leaf
 
 
+def rendered_icon(draw):
+    # Render each physical size directly, including common fractional desktop scales.
+    result = QIcon()
+    for size in (16,18,20,22,24,27,30,32,36,40,44,48,54,60,64,72,80,96,128):
+        pic = QPixmap(size,size)
+        pic.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pic)
+        painter.scale(size/24,size/24)
+        draw(painter)
+        painter.end()
+        result.addPixmap(pic)
+    return result
+
+
+@lru_cache(maxsize=64)
 def icon(kind):
-    pic = QPixmap(20, 20)
-    pic.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pic)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    drawicon(painter, kind, 1, 1, 18, leaf)
-    painter.end()
-    return QIcon(pic)
+    return rendered_icon(lambda p:drawicon(p,kind,0,0,24,leaf))
 
 
 class Tree(QTreeView):

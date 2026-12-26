@@ -350,8 +350,12 @@ class Directory(QAbstractTableModel):
             if not row.folder and row.name.lower().endswith('.exe'):
                 result=self.images.request((self.folder/row.name,row.modified,row.size,480))
                 if result and not result[0].isNull():
-                    return result[0].scaled(20,20,Qt.AspectRatioMode.KeepAspectRatio,
-                                            Qt.TransformationMode.SmoothTransformation)
+                    ratio = self.pane.tree.devicePixelRatioF()
+                    side = round(20*ratio)
+                    image = result[0].scaled(side,side,Qt.AspectRatioMode.KeepAspectRatio,
+                                             Qt.TransformationMode.SmoothTransformation)
+                    image.setDevicePixelRatio(ratio)
+                    return image
             if row.folder:return artwork(symbol(self.folder/row.name,row.repo))
             return self.icons[False]
         if role==Qt.ItemDataRole.TextAlignmentRole and col==1:

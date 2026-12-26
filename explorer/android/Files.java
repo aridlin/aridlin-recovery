@@ -146,6 +146,7 @@ public final class Files extends Press {
         status=text("",12,LEAF);
         add(shell,status,24,0);
         setContentView(shell);
+        Updates.check(this,false);
         if(saved!=null && saved.containsKey("trail")){
             trail.addAll(saved.<Uri>getParcelableArrayList("trail"));
             order=saved.getInt("order");
@@ -495,6 +496,7 @@ public final class Files extends Press {
         s.action("REFRESH    F5","check",this::refresh);
         s.action("TABS","copy",this::tabMenu);
         s.action("NEW WINDOW","open",this::newWindow);
+        s.action("UPDATES","download",()->Updates.menu(this));
         s.action("KEYBOARD   F1","mark",this::help);
         if(clip!=null)s.action("CLEAR CLIPBOARD","copy",()->{clip=null;refresh();});
         s.show();

@@ -2,12 +2,12 @@
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from PyQt6.QtCore import QEvent, QMimeData, QRect, QRectF, Qt, QItemSelection, QItemSelectionModel
-from PyQt6.QtGui import QColor, QDrag, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtCore import QEvent, QSize, QMimeData, QRect, QRectF, Qt, QItemSelection, QItemSelectionModel
+from PyQt6.QtGui import QColor, QDrag, QPainter, QPen
 from PyQt6.QtWidgets import (QListWidget,QListWidgetItem,
                              QTabBar,QAbstractButton)
-from instruments import bg, dark, leaf, mint, cream, line, font
-from fileview import icon
+from instruments import drawicon, bg, dark, leaf, mint, cream, line, font
+from fileview import icon, rendered_icon
 
 FOLDER_MIME='application/x-aridlin-navigation'
 Mouse=Qt.MouseButton
@@ -35,9 +35,6 @@ def draw_mark(p,mark,color):
         for i in range(0,len(coords)-2,2):p.drawLine(*coords[i:i+4])
     if mark=='down':
         path(12,2,12,16);path(5,9,12,16,19,9);path(3,17,3,21,21,21,21,17)
-    elif mark=='git':
-        path(6,7,6,18);path(18,9,18,11,15,14,9,14,6,17)
-        for x,y in [(6,4),(18,6),(6,20)]:p.drawEllipse(QRectF(x-2.5,y-2.5,5,5))
     elif mark=='home':
         path(2,12,12,2,22,12);path(5,10,5,21,10,21,10,15,14,15,14,21,19,21,19,10)
     elif mark=='image':
@@ -55,19 +52,14 @@ def draw_mark(p,mark,color):
     elif mark=='screen':
         p.drawRect(2,3,20,14);path(12,17,12,21);path(7,21,17,21)
     else:
-        icon(mark).paint(p,0,0,24,24)
+        drawicon(p,mark,0,0,24,color)
     p.restore()
 
 
 @lru_cache(maxsize=40)
 def artwork(mark):
-    if mark=='folder':return icon('folder')
-    pix=QPixmap(72,72)
-    pix.fill(Qt.GlobalColor.transparent)
-    p=QPainter(pix);p.scale(3,3)
-    draw_mark(p,mark,leaf)
-    p.end()
-    return QIcon(pix)
+    if mark in ('folder','git'):return icon(mark)
+    return rendered_icon(lambda p:draw_mark(p,mark,leaf))
 
 
 def address(pane,obj,event):
@@ -87,8 +79,11 @@ def address(pane,obj,event):
             y=obj.height()//2
             p.setPen(QColor(cream if not i else mint))
             p.drawText(x,y+5,name)
-            art=artwork(symbol(path,getattr(pane,'repo',None)==path))
-            art.paint(p,x-23,y-9,18,18)
+            p.save()
+            p.translate(x-23,y-9)
+            p.scale(.75,.75)
+            draw_mark(p,symbol(path,getattr(pane,'repo',None)==path),leaf)
+            p.restore()
             pane.crumbs.append((QRect(x-26,0,right-x+26,obj.height()),path))
             right=x-40
             if right<8:break
@@ -169,7 +164,7 @@ class History(QListWidget):
         data=QMimeData()
         data.setData(FOLDER_MIME,item.data(Role).encode())
         drag=QDrag(self.pane)
-        drag.setMimeData(data);drag.setPixmap(item.icon().pixmap(32,32))
+        drag.setMimeData(data);drag.setPixmap(item.icon().pixmap(QSize(32,32),self.devicePixelRatioF()))
         self.hide()
         drag.exec(Qt.DropAction.CopyAction)
 
