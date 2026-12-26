@@ -1,7 +1,7 @@
 """A temporary drag source, never a staging directory."""
 from pathlib import Path
 
-from PyQt6.QtCore import QMimeData, Qt, QUrl, QItemSelection, QItemSelectionModel, QPoint, QTimer
+from PyQt6.QtCore import QMimeData, QSize, Qt, QUrl, QItemSelection, QItemSelectionModel, QPoint, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPen, QCursor, QDrag, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from components import label
@@ -28,7 +28,7 @@ def local_files(data):
 def drag(widget, paths):
     action = QDrag(widget)
     action.setMimeData(payload(paths))
-    action.setPixmap(icon('folder' if paths[0].is_dir() else 'file').pixmap(32, 32))
+    action.setPixmap(icon('folder' if paths[0].is_dir() else 'file').pixmap(QSize(32,32),widget.devicePixelRatioF()))
     # The X11 target can ask for text/uri-list after exec returns. Qt owns
     # the drag until the target is finished. Its parent must outlive the shelf.
     return action.exec(Qt.DropAction.CopyAction)

@@ -9,11 +9,15 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent/'live'), str(HERE.parent/'dither-press')]
 
+import updates
+if __name__ == '__main__':
+    updates.redirect()
+
 from PyQt6 import sip
 from PyQt6.QtCore import (QDir, QEvent, QFile, QItemSelection, QItemSelectionModel, QSettings, QStandardPaths,
                           QThread, QUrl, Qt, pyqtSignal)
 from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QSplitter, QSizePolicy
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QSplitter, QSizePolicy, QStackedWidget, QWidget, QVBoxLayout
 
 import fields
 import operations
@@ -110,7 +114,7 @@ class Browser(Pane):
         self.tabs=Tabs(self)
         tabrow=QHBoxLayout()
         tabrow.addWidget(self.tabs,1)
-        self.git=button('Git','terminal',lambda:self.git_open(),'Ctrl+G')
+        self.git=button('Git','git',lambda:self.git_open(),'Ctrl+G')
         self.git.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
         self.git.setFixedWidth(84)
         self.git.hide()
@@ -274,6 +278,7 @@ class Worker(QThread):
 
 
 class Explorer(PressWindow):
+    updateMessage = pyqtSignal(str)
     windows = set()
     cut = None
     basket = {}
@@ -296,12 +301,20 @@ class Explorer(PressWindow):
     def __init__(self, paths, existing=None):
         super().__init__('ARIDLIN FILES')
         self.settings = QSettings('Aridlin', 'Files')
+        self.updateMessage.connect(self.note)
         self.mode = self.settings.value('layout', 'Auto')
         self.panes = []
         self.mixed = False
         self.active = self.job = self.shelf = self.partner = None
         self.setMinimumSize(568, 432)
-        self.body.setSpacing(10)
+        self.editor = None
+        self.stack = QStackedWidget()
+        self.body.addWidget(self.stack)
+        self.browser = QWidget()
+        self.stack.addWidget(self.browser)
+        browser = QVBoxLayout(self.browser)
+        browser.setContentsMargins(0,0,0,0)
+        browser.setSpacing(10)
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.footer.setStretch(0, 1)
         self.footer.setStretch(1, 0)
@@ -334,7 +347,7 @@ class Explorer(PressWindow):
             toolbar.addWidget(key)
             if sequence:
                 short(self, sequence, fn)
-        self.body.addLayout(toolbar)
+        browser.addLayout(toolbar)
         center = QHBoxLayout()
         center.setSpacing(14)
         self.sidebar = PressPanel('PLACES')
@@ -344,7 +357,7 @@ class Explorer(PressWindow):
         self.split.setChildrenCollapsible(False)
         self.split.setHandleWidth(12)
         center.addWidget(self.split, 1)
-        self.body.addLayout(center, 1)
+        browser.addLayout(center, 1)
         self.bottom = []
         row = QHBoxLayout()
         row.setSpacing(5)
@@ -352,7 +365,7 @@ class Explorer(PressWindow):
             key = button(name, self.glyphs[name], lambda n=name:self.invoke(n), sequence)
             self.bottom.append(key)
             row.addWidget(key)
-        self.body.addLayout(row)
+        browser.addLayout(row)
         if existing is not None:
             self.add(existing)
         for i, path in enumerate(paths):
@@ -446,10 +459,11 @@ class Explorer(PressWindow):
             ('New tab','plus','Ctrl+T',lambda:self.active.tabs.open()),
             ('Reopen tab','reload','Ctrl+Shift+T',lambda:self.active.tabs.reopen()),
             ('Folder history','disk','Alt+Down',lambda:self.active.history.toggle()),
-            ('Git status, diff and log','terminal','Ctrl+G',self.git_view),
+            ('Git status, diff and log','git','Ctrl+G',self.git_view),
             ('New window','open','Ctrl+Alt+N',self.new_window),
             ('Join panes' if self.partner else 'Split panes','copy','Ctrl+Shift+S',self.detach),
             ('Layout and screens','settings','Ctrl+Shift+L',self.layout_menu),
+            ('Updates','reload','',self.updates_menu),
             ('Refresh','reload','F5',self.refresh),
             ('Up one folder','up','Alt+Up  H',lambda:self.active.go(self.active.cwd.parent)),
             ('Back','back','Alt+Left',self.active.back),
@@ -593,6 +607,10 @@ class Explorer(PressWindow):
         self.adapt()
 
     def closeEvent(self, event):
+        if self.editor:
+            event.ignore()
+            self.editor.send('<Esc>:confirm qall<CR>')
+            return
         if self.job or self.shelf:
             event.ignore()
             return
@@ -704,11 +722,19 @@ class Explorer(PressWindow):
         menu.exec(pos or self.active.tree.mapToGlobal(self.active.tree.rect().topLeft()))
         menu.deleteLater()
 
+    def updates_menu(self):
+        menu = PressMenu(self, 'FILES   /   '+updates.VERSION, 'reload')
+        enabled = self.settings.value('autoUpdate',True,type=bool)
+        menu.addAction(icon('reload'),'Check for updates',lambda:updates.start(self,True))
+        menu.addAction(icon('verify' if enabled else 'settings'),'Auto-update    '+('On' if enabled else 'Off'),
+                       lambda:self.settings.setValue('autoUpdate',not enabled))
+        self.popup(menu)
+
     def layout_menu(self):
         menu = PressMenu(self, 'WORKSPACE', 'settings')
         for mode in LAYOUTS:
             menu.addAction(icon('verify' if self.mode==mode else 'settings'),mode,
-                           lambda _,m=mode:self.set_layout(m))
+                           lambda checked=False,m=mode:self.set_layout(m))
         menu.addSeparator()
         menu.addAction(icon('verify' if self.mixed else 'disk'),'Mixed view    Ctrl+M',self.toggle_mixed)
         menu.addAction(icon('file'),'Videos / Images / All    Ctrl+Shift+I',self.cycle_media)
@@ -716,13 +742,14 @@ class Explorer(PressWindow):
         if len(self.panes)==2:
             for i,screen in enumerate(QApplication.screens(),1):
                 title = f'Detach to {i}    {screen.name()}'
-                menu.addAction(icon('win'),title,lambda _,s=screen:self.detach(s))
+                menu.addAction(icon('win'),title,lambda checked=False,s=screen:self.detach(s))
         menu.addAction(icon('copy'),'Join panes' if self.partner else 'Toggle split',self.detach)
         menu.addAction(icon('file'),'Toggle hidden files    Ctrl+H',self.toggle_hidden)
         menu.addAction(icon('reload'),'Refresh    F5',self.refresh)
         menu.addSeparator()
         menu.addAction(icon('folder'),'Select missing names',self.missing)
         menu.addAction(icon('verify'),'Compare two files',self.compare)
+        menu.addAction(icon('reload'),'Updates',self.updates_menu)
         self.popup(menu)
 
     def set_layout(self, mode):
@@ -740,14 +767,14 @@ class Explorer(PressWindow):
             menu.addAction(icon('plus'),'Open in new tab',lambda:self.active.tabs.open(path))
             menu.addAction(icon('folder'),'Remove favorite' if str(path) in self.pins() else 'Add to favorites',
                            lambda:self.places.pin(path))
-        if self.active.repo:menu.addAction(icon('terminal'),'Git    Ctrl+G',self.git_view)
+        if self.active.repo:menu.addAction(icon('git'),'Git    Ctrl+G',self.git_view)
         menu.addAction(icon('file'),'Details    Alt+Enter',self.properties).setEnabled(len(paths)==1)
         menu.addAction(icon('file'),'Preview\tSpace',self.preview).setEnabled(len(paths)==1)
         for seq, name in [('Return','Open')] + self.actions:
             if name in ('Copy','Folder','Float'):
                 menu.addSeparator()
             title = 'New '+name.lower() if name in ('Folder','File') else name
-            act = menu.addAction(icon(self.glyphs[name]),title+'\t'+seq, lambda _,n=name:self.invoke(n))
+            act = menu.addAction(icon(self.glyphs[name]),title+'\t'+seq, lambda checked=False,n=name:self.invoke(n))
             if name in ('Open','Rename','Nvim','SHA-256'):
                 act.setEnabled(len(paths)==1)
             elif name not in ('File','Folder','Paste'):
@@ -763,21 +790,40 @@ class Explorer(PressWindow):
         elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
             self.warn('No application opened '+str(path))
 
-    def terminal(self, edit=None):
+    def edit(self, path):
+        if self.editor:
+            return
+        executable = shutil.which('nvim')
+        if not path.is_file() or not executable:
+            return self.warn('Choose a regular file and install Neovim on PATH.')
+        from embedded import Editor
+        self.editor = Editor(path,executable,button)
+        self.stack.addWidget(self.editor)
+        self.stack.setCurrentWidget(self.editor)
+        self.basket_button.hide()
+        self.editor.grid.closed.connect(self.leave_editor)
+        self.editor.grid.setFocus()
+        self.note('Ctrl+S   SAVE      Ctrl+Q   CLOSE      Space J   JUMP')
+        self.editor.grid.proc.start()
+
+    def leave_editor(self, error):
+        page,self.editor = self.editor,None
+        self.stack.setCurrentWidget(self.browser)
+        self.stack.removeWidget(page)
+        page.deleteLater()
+        self.show_basket_count()
+        self.active.tree.setFocus()
+        self.active.model.reload()
+        self.note(error or 'Ctrl+K   COMMANDS      F6   SWITCH PANE')
+
+    def terminal(self):
         cwd = self.active.cwd
-        args = []
-        if edit is not None:
-            if not edit.is_file() or not shutil.which('nvim'):
-                return self.warn('Choose a regular file and install Neovim on PATH.')
-            args = ['nvim','-i','NONE','-u',str(HERE.parent/'live'/'press.lua'),'--',str(edit)]
         if shutil.which('ghostty'):
             cmd = ['ghostty','--working-directory='+str(cwd)]
             if not WINDOWS:
                 cmd.append('--gtk-single-instance=false')
-            if args:
-                cmd.extend(['-e',*args])
         elif WINDOWS:
-            cmd = (['wt.exe','-d',str(cwd),*args] if shutil.which('wt.exe') else args) or [str(Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'),'-NoProfile']
+            cmd = ['wt.exe','-d',str(cwd)] if shutil.which('wt.exe') else [str(Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'),'-NoProfile']
         else:
             return self.warn('Install Ghostty on PATH to open a terminal here.')
         try:
@@ -786,7 +832,7 @@ class Explorer(PressWindow):
             self.warn(str(exc))
 
     def show_basket_count(self):
-        self.basket_button.setVisible(bool(self.basket))
+        self.basket_button.setVisible(bool(self.basket) and not self.editor)
         self.basket_button.setText(f'BASKET  {len(self.basket):02}')
         self.basket_button.setToolTip('Float basket    Ctrl+Shift+B\n' +
                                       '\n'.join(str(p) for p in list(self.basket)[:10]))
@@ -873,7 +919,7 @@ class Explorer(PressWindow):
         if name=='Open':
             self.open(paths[0])
         elif name=='Nvim':
-            self.terminal(paths[0])
+            self.edit(paths[0])
         elif name=='SHA-256':
             self.start('Calculating SHA-256',lambda progress:operations.digest(paths[0]))
 
@@ -966,6 +1012,7 @@ def main():
         paths = [Path.home(), downloads if downloads.is_dir() else Path.home()]
     win = Explorer(paths)
     win.show()
+    updates.start(win)
     code = app.exec()
     sip.delete(app)
     return code

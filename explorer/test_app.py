@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,73 @@ class TestFiles(unittest.TestCase):
             win.close()
         app.clipboard().clear()
         QTest.qWait(35)
+
+    def test_workspace_menus_and_icons(self):
+        from app import artwork
+        from PyQt6.QtCore import QSize
+        for mark in ('folder','git','down','image'):
+            for scale in (1,1.5,2,3):
+                pix = artwork(mark).pixmap(QSize(20,20),scale)
+                self.assertEqual(pix.width(),int(20*scale))
+                self.assertEqual(pix.devicePixelRatio(),scale)
+
+        def choose(text):
+            menu=app.activePopupWidget()
+            action=next(a for a in menu.actions() if a.text().split('\t')[0]==text)
+            menu.setActiveAction(action)
+            QTest.keyClick(menu,K.Key_Return)
+
+        self.win.resize(1440,900)
+        for mode in ('Laptop','Big screen','Auto','Laptop'):
+            QTimer.singleShot(60,lambda:choose(mode))
+            self.win.layout_menu()
+            self.assertEqual(self.win.mode,mode)
+            self.assertEqual(self.win.sidebar.isVisible(),mode!='Laptop')
+        QTimer.singleShot(60,lambda:choose('Copy'))
+        self.win.menu(None)
+        self.assertEqual(local_files(app.clipboard().mimeData()),[self.a])
+
+    @unittest.skipUnless(shutil.which('nvim'),'Requires Neovim')
+    def test_embedded_editor(self):
+        key(K.Key_F4)
+        editor = self.win.editor
+        self.assertEqual(editor.window(),self.win)
+        from app import Key
+        buttons = editor.findChildren(Key)
+        self.assertEqual(len(buttons),4)
+        for size in (568,1280):
+            self.win.resize(size,620)
+            QTest.qWait(30)
+            for btn in buttons:
+                self.assertTrue(editor.rect().contains(btn.geometry()))
+                self.assertFalse(any(btn.geometry().intersects(other.geometry())
+                                     for other in buttons if other is not btn))
+        grid = editor.grid
+        def screen():
+            return '\n'.join(''.join(c for c,h in row) for row in grid.cells)
+        for _ in range(60):
+            if grid.ready and 'First' in screen():break
+            QTest.qWait(50)
+        self.assertIn('First',screen())
+        QTest.keyClicks(grid,'A(')
+        QTest.qWait(100)
+        self.assertIn('First()',screen())
+        key(K.Key_S,M.ControlModifier)
+        QTest.qWait(100)
+        self.assertEqual(self.a.read_text().strip(),'First()')
+        QTest.keyClicks(grid,'x')
+        key(K.Key_Q,M.ControlModifier)
+        QTest.qWait(80)
+        self.assertIn('Save changes',screen())
+        key(K.Key_Escape)
+        QTest.qWait(60)
+        self.assertTrue(self.win.editor)
+        editor.send('<Esc>:q!<CR>')
+        for _ in range(60):
+            if not self.win.editor:break
+            QTest.qWait(50)
+        self.assertIsNone(self.win.editor)
+        self.assertEqual(self.p.selected(),[self.a])
 
     def test_preview_and_keyboard(self):
         seen=[]
@@ -445,6 +513,11 @@ class TestFiles(unittest.TestCase):
         item.write_text('Third')
         key(K.Key_B,M.ControlModifier)
         key(K.Key_2,M.ControlModifier)
+        # A filesystem notification and the subsequent directory scan are asynchronous.
+        for _ in range(60):
+            if self.q.model.index(str(item)).isValid():break
+            QTest.qWait(25)
+        self.assertTrue(self.q.model.index(str(item)).isValid())
         self.q.tree.setCurrentIndex(self.q.model.index(str(item)))
         key(K.Key_B,M.ControlModifier)
         key(K.Key_B,M.ControlModifier|M.ShiftModifier)
@@ -479,6 +552,58 @@ class TestFiles(unittest.TestCase):
         self.assertEqual(operations.digest(self.a),operations.digest(self.right/self.left.name/self.a.name))
         with self.assertRaises(ValueError):
             operations.child(self.left,'../child')
+
+
+class TestUpdates(unittest.TestCase):
+    def test_select_latest_files(self):
+        import updates as u
+        def release(v,asset=u.ASSET,**fields):
+            tag='files-v'+v
+            return dict(tag_name=tag,assets=[dict(name=asset,size=5,digest='sha256:'+'1'*64,
+                browser_download_url=f'https://github.com/{u.REPO}/releases/download/{tag}/{asset}')],**fields)
+        feed=[release('1.0.1',draft=True),release('1.0.0',prerelease=True),
+              release('0.4.0','Aridlin-Files-Android.apk'),release('0.3.10'),
+              release('0.3.9'),release('0.4.1-rc1'),dict(tag_name='v0.5.0')]
+        self.assertEqual(u.select(feed,'0.3.2')[0],'0.3.10')
+        self.assertIsNone(u.select(feed,'0.3.10'))
+        feed[3]['assets'][0]['digest']=None
+        self.assertIsNone(u.select(feed,'0.3.9'))
+
+    def test_reject_bad_update(self):
+        import io,updates as u,zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch('updates.fetch',return_value=io.BytesIO(b'fake')):
+                with self.assertRaises(ValueError):
+                    u.stage(root,('1.0.0','url','0'*64,4))
+            self.assertIsNone(u.current(root))
+            with zipfile.ZipFile(root/'zip','w') as archive:
+                archive.writestr('Aridlin-Files/../leak','bad')
+            with self.assertRaises(ValueError):
+                u.unpack(root/'zip',root/'payload',True)
+            self.assertFalse((root/'leak').exists())
+
+    def test_stage_and_redirect(self):
+        import io,hashlib,tarfile,zipfile,updates as u
+        data=io.BytesIO()
+        with (zipfile.ZipFile(data,'w') if u.WINDOWS else tarfile.open(fileobj=data,mode='w:gz')) as archive:
+            for file in ('explorer/app.py',u.RUNTIME):
+                name=u.APP+'/'+file
+                if u.WINDOWS:
+                    archive.writestr(name,b'x')
+                else:
+                    entry=tarfile.TarInfo(name)
+                    entry.size=1
+                    archive.addfile(entry,io.BytesIO(b'x'))
+        raw=data.getvalue()
+        with tempfile.TemporaryDirectory() as tmp, patch('updates.fetch',return_value=io.BytesIO(raw)):
+            root=Path(tmp)
+            u.stage(root,('5.1.2','url',hashlib.sha256(raw).hexdigest(),len(raw)))
+            target=u.current(root)
+            self.assertEqual(target,root/'.updates/5.1.2')
+            self.assertEqual(u.base(target),root)
+            (target/u.RUNTIME).unlink()
+            self.assertIsNone(u.current(root))
 
 
 if __name__ == '__main__':

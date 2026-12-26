@@ -159,7 +159,13 @@ class Press extends Activity {
             case "drive":c.drawOval(2,3,22,11,p);c.drawArc(2,9,22,17,0,180,false,p);c.drawArc(2,13,22,21,0,180,false,p);c.drawLines(new float[]{2,7,2,17,22,7,22,17},p);break;
             case "home":c.drawLines(new float[]{1,12,12,2,12,2,23,12,5,9,5,21,5,21,19,21,19,21,19,9,12,21,12,15},p);break;
             case "code":c.drawLines(new float[]{7,6,2,12,2,12,7,18,17,6,22,12,22,12,17,18,14,3,10,21},p);break;
-            case "folder": c.drawLines(new float[]{2,19,2,5,2,5,9,5,9,5,12,8,12,8,22,8,22,8,22,19,22,19,2,19,2,11,22,11},p);break;
+            case "folder":{
+                Path folder=new Path();
+                folder.moveTo(2,20);folder.lineTo(2,4);folder.lineTo(10,4);folder.lineTo(13,7);
+                folder.lineTo(20,7);folder.lineTo(20,10);folder.lineTo(22.5f,10);folder.lineTo(19.5f,20);
+                folder.close();folder.moveTo(2,20);folder.lineTo(5,10);folder.lineTo(20,10);
+                c.drawPath(folder,p);break;
+            }
             case "file": c.drawRect(5,2,19,22,p);c.drawLine(8,13,16,13,p);c.drawLine(8,17,14,17,p);break;
             case "up": c.drawLines(new float[]{3,12,12,3,12,3,21,12,12,3,12,22},p);break;
             case "plus": c.drawLines(new float[]{2,12,22,12,12,2,12,22},p);break;

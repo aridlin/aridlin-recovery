@@ -69,7 +69,15 @@ Select files, press **Ctrl+B**, then change folders and do it again. The basket 
 
 For a quick folder comparison, **Ctrl+Shift+M** selects visible entries whose names are missing on the other side. For an exact comparison, select one file on each side or two together, then press **Ctrl+Shift+V**. Copies of regular files are verified with SHA-256. A conflict stops the operation without overwriting an existing item. Escape requests cancellation between files or blocks. Completed files and partial directory trees can remain. Moves use same-volume rename. Across volumes copy first, verify, then trash the originals. Delete requires confirmation and an available system trash.
 
-F9 launches Ghostty at the active path if installed on PATH. Windows falls back to Windows Terminal or PowerShell. F4 needs Neovim on PATH and opens the selected file with the recovery suite's Dither Press theme. Terminal programs and Neovim are external dependencies.
+F9 launches Ghostty at the active path if installed on PATH. Windows falls back to Windows Terminal or PowerShell. F4 opens the selected file inside Files using Neovim on PATH. The desktop packages include a Dither Press configuration and three offline plugins. **mini.pairs** closes brackets and quotes, **mini.ai** extends text objects (try **ciq** inside quotes), and **flash.nvim** jumps to a match with **Space J**. Press **Ctrl+S** to save, **Ctrl+Shift+V** to paste or **Ctrl+Q** to return to the file list. Neovim asks before closing a modified buffer. F9 and F4 work independently.
+
+## Updates
+
+Open **Layout → Updates** on desktop or **Workspace → Updates** on Android to check now or disable automatic updates. At startup, packaged apps check GitHub at most once a day for stable `files-vX.Y.Z` releases. They ignore recovery images and prereleases and verify the download size and SHA-256 against GitHub release metadata.
+
+On desktop, extract Files in a writable location. New versions are unpacked under `.updates` in the original installation. Reopen the original launcher to activate a staged update. To return to the original build, close Files and move `.updates/current` aside, then disable automatic updates. Source checkouts only check on request.
+
+On Android, the app verifies the package name, version and signing certificate, then offers the Android installer. Installation requires your approval. The existing Android builds use a test key. Keep the same signing key across releases.
 
 ## Android
 
@@ -89,12 +97,14 @@ The APK contains [modified native word motions](android/native/motions.c) from [
 
 ## Build and test
 
-From the repository root with Python 3.12+ and PyQt6 installed, run the following.
+From the repository root with Python 3.12+, PyQt6 and msgpack installed, run the following.
 
 ```sh
 python3 explorer/app.py
 python3 -B explorer/test_app.py
 ```
+
+For the desktop plugin tests and packaging, set `ARID_EDITOR_PLUGINS` to a directory containing the `mini.ai`, `mini.pairs` and `flash.nvim` Git checkouts at the revisions in [plugins.lock](../editor/plugins.lock). The default is `~/.local/share/nvim/lazy`. The package builder reads the pinned Lua sources and licenses from Git.
 
 For portable desktop builds, use MinGW-w64 C and C++ compilers and a directory containing both trusted archives produced by [desktop/package.sh](../desktop/package.sh). Only their runtime and license directories are reused. For Android use a Linux JDK 17+ with JNI headers, Clang, LLD, llvm-readelf, the Android 35 platform, SDK build-tools 35.0.0, and zip. Set JNI_INCLUDE to the JDK include folder if javac comes from a runtime without headers. Set ANDROID_SDK_ROOT and optionally ANDROID_USER_HOME for the local debug key.
 

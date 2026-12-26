@@ -128,6 +128,7 @@ public final class Shared extends ContentProvider {
     }
     public boolean onCreate(){return true;}
     File readable(Uri u)throws FileNotFoundException{
+        if(Updates.URI.equals(u))return Updates.apk(getContext());
         try{
             File f=new Store(getContext()).file(u);
             if(f.isFile())return f;

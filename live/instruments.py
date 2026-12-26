@@ -1,7 +1,7 @@
 """Small native Qt controls. All decoration is local vector geometry or Aridlin art."""
 from dumbass import gradient as screenprint, tile, RISING, DOTS, VERTICAL
 from PyQt6.QtCore import Qt, QRect, QPoint, QRectF, QPointF, QTimer, QSize, QElapsedTimer
-from PyQt6.QtGui import QPainter,QColor,QPolygonF,QPen,QFont,QPixmap,QRegion
+from PyQt6.QtGui import QPainter,QPainterPath,QColor,QPolygonF,QPen,QFont,QPixmap,QRegion
 from PyQt6.QtWidgets import QPushButton,QWidget,QSizePolicy
 from pathlib import Path
 import os
@@ -56,8 +56,19 @@ def drawicon(p,kind,x,y,s,c):
     if kind=='history':p.drawArc(QRectF(3,3,18,18),180*16, -309*16)
     if kind=='disk':
         path(2,15,5,4,19,4,22,15,22,20,2,20,2,15,22,15);path(6,18,8,18);path(15,9,16,10,19,7)
+    if kind=='search':
+        ring(10,10,7);path(15,15,22,22)
     if kind=='folder':
-        path(2,19,2,4,10,4,13,7,21,7,21,10);path(2,19,5,10,23,10,20,19,2,19)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPolygon(poly([(2,20),(2,4),(10,4),(13,7),(20,7),(20,10),(22.5,10),(19.5,20)]))
+        path(2,20,5,10,20,10)
+    if kind=='git':
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        branch=QPainterPath(QPointF(18,8.5))
+        branch.cubicTo(18,15,6,11,6,17)
+        p.drawPath(branch)
+        path(6,7,6,17)
+        for cx,cy in ((6,4.5),(18,6),(6,19.5)):ring(cx,cy,2.5)
     if kind=='chip':
         p.drawRect(5,5,14,14);p.drawRect(9,9,6,6)
         for i in [8,12,16]:
