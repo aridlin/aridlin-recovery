@@ -183,6 +183,7 @@ class Rail(QWidget):
     def __init__(self,pane):
         super().__init__()
         self.pane=pane
+        self.drag_origin=None
         self.setAccessibleName('Linked thumbnails')
         self.setToolTip('Click the heading to cycle previews, videos and images    Ctrl+Shift+I')
         self.cells=[]
@@ -332,17 +333,29 @@ class Rail(QWidget):
                      and n<len(self.pane.model.rows)),None)
 
     def mouseMoveEvent(self,event):
+        if self.drag_origin is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            row=self.at(event)
+            if row is not None and row!=self.drag_origin:
+                self.pane.tree.choose(row,self.drag_mods|Qt.KeyboardModifier.ShiftModifier)
+                self.drag_origin=row
         active=event.position().y()<self.pane.tree.viewport().geometry().top() or self.at(event) is not None
         self.setCursor(Qt.CursorShape.PointingHandCursor if active else Qt.CursorShape.ArrowCursor)
 
+    def mouseReleaseEvent(self,event):
+        self.drag_origin=None
+
     def mousePressEvent(self,event):
+        self.drag_origin=None
+        if event.button()!=Qt.MouseButton.LeftButton:return
         if event.position().y()<self.pane.tree.viewport().geometry().top():
             self.pane.owner.cycle_media()
             return
         n=self.at(event)
         if n is not None:
             self.pane.tree.setFocus()
-            self.pane.tree.setCurrentIndex(self.pane.model.index(n,0))
+            self.pane.tree.choose(n,event.modifiers())
+            self.drag_origin=n
+            self.drag_mods=event.modifiers()
 
     def mouseDoubleClickEvent(self,event):
         if self.at(event) is not None:

@@ -1,6 +1,10 @@
 package pl.aridlin.files;
 
 import android.content.*;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.database.*;
 import android.net.Uri;
 import android.os.*;
@@ -66,10 +70,19 @@ public final class Shared extends ContentProvider {
             if(files==null || !folder.exists())throw new IOException("Folder unavailable.");
             ArrayList<Files.Entry> items=new ArrayList<>();
             for(File f:files){
-                if(java.nio.file.Files.isSymbolicLink(f.toPath()))continue;
+                StructStat stat;
+                try{stat=Os.lstat(f.getPath());}
+                catch(ErrnoException err){
+                    if(children && err.errno==OsConstants.ENOENT)continue;
+                    throw new IOException("Cannot read "+f.getName(),err);
+                }
+                if(OsConstants.S_ISLNK(stat.st_mode))continue;
                 Files.Entry e=new Files.Entry();
                 e.name=roots.getOrDefault(f,f.getName());
-                e.uri=uri(f);e.type=type(f);e.bytes=f.length();e.modified=f.lastModified();
+                e.uri=uri(f);
+                e.type=OsConstants.S_ISDIR(stat.st_mode)?Files.DIR:mime(e.name);
+                e.bytes=stat.st_size;
+                e.modified=Build.VERSION.SDK_INT>=27?stat.st_mtim.tv_sec*1000+stat.st_mtim.tv_nsec/1000000:f.lastModified();
                 e.repo=e.folder() && new File(f,".git").exists();
                 items.add(e);
             }
@@ -105,9 +118,10 @@ public final class Shared extends ContentProvider {
             });
         }
     }
-    static String type(File f){
-        if(f.isDirectory())return Files.DIR;
-        String name=f.getName();
+    static final String APK="application/vnd.android.package-archive";
+    static String type(File f){return f.isDirectory()?Files.DIR:mime(f.getName());}
+    static String mime(String name){
+        if(name.toLowerCase(Locale.ROOT).endsWith(".apk"))return APK;
         String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(
             name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT));
         return type==null?"application/octet-stream":type;

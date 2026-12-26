@@ -224,6 +224,18 @@ class TestFiles(unittest.TestCase):
         self.assertEqual([x.name for x in model.rows],[f'photo{n:02}.png' for n in range(26)])
         self.win.toggle_mixed()
         self.assertEqual(len(model.rows),29)
+        self.win.toggle_mixed()
+        QTest.qWait(240)
+        rail=self.p.rail
+        hits=dict((n,tile.center()) for tile,n in rail.hit)
+        QTest.mousePress(rail,Mouse.LeftButton,pos=hits[0])
+        QTest.mouseMove(rail,hits[2],20)
+        QTest.mouseRelease(rail,Mouse.LeftButton,pos=hits[2])
+        self.assertEqual(len(self.p.selected()),3)
+        key(K.Key_A,M.ControlModifier)
+        QTest.qWait(350)
+        self.assertEqual(len(self.p.selected()),26)
+        self.assertIn("26 SELECTED",self.p.info.text())
 
     def test_places_inventory(self):
         from places import linux_devices
@@ -306,6 +318,73 @@ class TestFiles(unittest.TestCase):
         self.assertTrue(renamed.exists())
         self.assertTrue(self.p.tree.hasFocus())
 
+    def test_select_keys(self):
+        for name in ['c','d','e','f']:(self.left/name).touch()
+        self.win.refresh()
+        QTest.qWait(170)
+        tree=self.p.tree
+        tree.setCurrentIndex(self.p.model.index(0,0))
+        def check(*expected):
+            self.assertEqual(sorted(i.row() for i in tree.selectionModel().selectedRows()),list(expected))
+        key(K.Key_Down)
+        check(1)
+        key(K.Key_Down,M.ShiftModifier)
+        key(K.Key_Down,M.ShiftModifier)
+        check(1,2,3)
+        key(K.Key_Up,M.ShiftModifier)
+        check(1,2)
+        key(K.Key_Down,M.ControlModifier)
+        check(1,2)
+        self.assertEqual(tree.currentIndex().row(),3)
+        key(K.Key_Space,M.ControlModifier)
+        check(1,2,3)
+        key(K.Key_End,M.ControlModifier|M.ShiftModifier)
+        check(1,2,3,4,5)
+        key(K.Key_Up,M.ControlModifier|M.ShiftModifier)
+        check(1,2,3,4)
+        key(K.Key_A,M.ControlModifier)
+        check(0,1,2,3,4,5)
+        key(K.Key_C,M.ControlModifier)
+        self.assertEqual(len(local_files(app.clipboard().mimeData())),6)
+        key(K.Key_A,M.ControlModifier|M.ShiftModifier)
+        check()
+        key(K.Key_Home)
+        check(0)
+        key(K.Key_End,M.ShiftModifier)
+        check(0,1,2,3,4,5)
+
+    def test_drag_selection(self):
+        for i in range(32):(self.left/f'c{i:02}').touch()
+        self.win.refresh()
+        QTest.qWait(150)
+        tree=self.p.tree
+        vp=tree.viewport()
+        def point(i):return tree.visualRect(self.p.model.index(i,0)).center()
+        def check(*rows):
+            self.assertEqual(sorted(i.row() for i in tree.selectionModel().selectedRows()),list(rows))
+        QTest.mousePress(vp,Mouse.LeftButton,pos=point(1))
+        QTest.mouseMove(vp,point(4),30)
+        check(1,2,3,4)
+        QTest.mouseMove(vp,point(2),30)
+        QTest.mouseRelease(vp,Mouse.LeftButton,pos=point(2))
+        check(1,2)
+        QTest.mouseClick(vp,Mouse.LeftButton,M.ControlModifier,point(4))
+        check(1,2,4)
+        QTest.mouseClick(vp,Mouse.LeftButton,M.ShiftModifier,point(2))
+        check(2,3,4)
+        with patch('shelf.drag') as send:
+            QTest.mousePress(vp,Mouse.LeftButton,pos=point(3))
+            QTest.mouseMove(vp,point(1),30)
+            QTest.mouseRelease(vp,Mouse.LeftButton,pos=point(1))
+            self.assertEqual(len(send.call_args.args[1]),3)
+        QTest.mousePress(vp,Mouse.LeftButton,pos=point(1))
+        end=QPoint(27,vp.height()-2)
+        QTest.mouseMove(vp,end,25)
+        QTest.qWait(240)
+        QTest.mouseRelease(vp,Mouse.LeftButton,pos=end)
+        self.assertGreater(tree.verticalScrollBar().value(),0)
+        self.assertFalse(tree.edge.isActive())
+
     def test_shelf(self):
         tree=self.p.tree
         point=tree.visualRect(self.p.model.index(str(self.b))).center()
@@ -342,6 +421,10 @@ class TestFiles(unittest.TestCase):
 
     def test_copy_and_move(self):
         key(K.Key_Right,M.ControlModifier)
+        self.assertIs(self.win.active,self.q)
+        key(K.Key_Left,M.ControlModifier)
+        self.assertIs(self.win.active,self.p)
+        key(K.Key_C,M.ControlModifier|M.AltModifier)
         QTest.qWait(150)
         self.assertEqual((self.right/self.a.name).read_text(),'First')
         self.win.missing()

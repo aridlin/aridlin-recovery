@@ -247,7 +247,7 @@ class Directory(QAbstractTableModel):
                         self.pane.tree.setCurrentIndex(self.index(i,0))
                         self.want=None
                         break
-            if first==0 and self.want is None and not self.pane.tree.currentIndex().isValid():
+            if first==0 and self.want is None and not self.pane.tree.pending_all and not self.pane.tree.currentIndex().isValid():
                 self.pane.tree.setCurrentIndex(self.index(0,0))
         if self.has_more and len(self.rows)<self.goal:
             self.collect.start(120 if self.waiting else 1)

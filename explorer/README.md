@@ -9,7 +9,12 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Keys | Action |
 | --- | --- |
 | J / K or ↓ / ↑ | Next or previous row |
-| Shift+J / Shift+K · Ctrl+A | Add next or previous row to selection · select all |
+| Shift+↑ / ↓ or Shift+K / J | Extend or shrink a continuous range |
+| Ctrl+↑ / ↓ · Ctrl+Space | Move the cursor without changing selection · toggle the current row |
+| Ctrl+Shift+↑ / ↓ | Add a range to the existing selection |
+| Home / End · Page Up / Page Down | Jump to an edge or move one page. Shift and Ctrl also work here. |
+| Ctrl+A · Ctrl+Shift+A | Select all · clear selection |
+| ← / → · Ctrl+← / → | Go up or enter a folder · focus the left or right pane |
 | L / H or Enter / Backspace | Open or go up |
 | Ctrl+L · Alt+Left · Alt+Home | Address bar · back · home |
 | F6 · Ctrl+1 / Ctrl+2 | Switch panes or focus a numbered pane |
@@ -19,7 +24,7 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Space · Left / Right · Esc | Quick preview · previous / next file · close |
 | Ctrl+M · Ctrl+Shift+I | Mixed view · cycle videos / images / all |
 | Ctrl+C / X / V · Ctrl+Shift+C | Copy / cut / paste · copy paths |
-| Ctrl+Right · Ctrl+Shift+Right | Copy or move the selection to the opposite pane |
+| Ctrl+Alt+C · Ctrl+Alt+M | Copy or move the selection to the opposite pane |
 | Ctrl+Shift+M | Select visible names absent from the other folder |
 | Ctrl+Shift+V · Ctrl+Alt+H | Compare two files by SHA-256 · copy a digest |
 | Ctrl+N · F7 · F2 · Delete | Create file · new folder · rename · trash |
@@ -31,6 +36,8 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Alt+Down · Ctrl+Alt+N | Folder history · new window |
 | Alt+Enter · Ctrl+G | File details · Git inspection |
 | F9 or Ctrl+Alt+T · F4 | Terminal in active folder · styled Neovim |
+
+Drag from an unselected row or the icon gutter to select a range. Hold at the top or bottom edge to scroll. Ctrl-click toggles individual rows and Shift-click extends the range. Drag selected names to transfer the group. In Mixed view you can also sweep across thumbnails. Ctrl+A finishes loading the matching previews before selecting them. Esc cancels.
 
 Hold the middle mouse button, then left-click a file. The source window hides. Drag from the small **Drag files** handle into another application, or use Copy to put the files on the system clipboard. Dragging the strip at the top moves the shelf. Restore or Esc brings back the original pane. Files stay in place. The desktop compositor may choose the final position, particularly on Wayland.
 
@@ -66,11 +73,11 @@ F9 launches Ghostty at the active path if installed on PATH. Windows falls back 
 
 ## Android
 
-Install the test-signed APK on Android 8 or later. On Android 11 and later, turn on **Allow access to manage all files** when prompted, or open **Menu → Storage access** later. Places lists internal shared storage and mounted volumes. Android still protects other apps’ private data. Android 8–10 use the legacy storage permission. **Add** or **Ctrl+O** still opens the folder picker for providers or narrower grants.
+Install the test-signed APK on Android 8 or later. Opening an APK in Files hands it to the Android package installer. Android may ask you to allow installs from this source. Files never approves an installation for you. On Android 11 and later, turn on **Allow access to manage all files** when prompted, or open **Menu → Storage access** later. Places lists internal shared storage and mounted volumes. Android still protects other apps’ private data. Android 8–10 use the legacy storage permission. **Add** or **Ctrl+O** still opens the folder picker for providers or narrower grants.
 
-Each window has one pane. Use the tab count at the top to add, switch or close tabs. The list icon toggles compact rows. Tap the folder title for ancestors and pinning, a file thumbnail for details, or the magnifier to filter. The striped button opens the menu. Image, video and PDF thumbnails load on two background threads with a 12 MiB memory cache. Use **Menu → New window** for Android multi-window where supported. Tap a row to open it. Long-press or tap the dots for copy, cut, rename, share, SHA-256 and delete as applicable. Within a window, copy or cut an item, navigate to the destination and choose **Paste**. Moving requires provider support. Android delete is permanent after confirmation. Use Share for handoff to other apps.
+Each window has one pane. Use the tab count at the top to add, switch or close tabs. The list icon toggles compact rows. Tap the folder title for ancestors and pinning, a file thumbnail for details, or the magnifier to filter. The striped button opens the menu. Folder reads, sorting and filtering run off the UI thread. Image, video and PDF thumbnails load on two background threads with a 12 MiB memory cache. Folder transitions and panels follow the system animator setting. Use **Menu → New window** for Android multi-window where supported. Tap a row to open it. Tap the dots for single-item actions. Long-press a name or thumbnail and slide to mark a range. Drag back to shrink it, or hold near an edge to scroll. Long-press a checked row to unmark a range. Tap individual rows to toggle them. The bottom bar clears, selects all, copies, cuts, shares files or deletes with confirmation. Back exits selection. Within a window, copy or cut an item, navigate to the destination and choose **Paste**. Moving requires provider support. Android delete is permanent after confirmation. Use Share for handoff to other apps.
 
-With a keyboard, use **J/K** to navigate, **H/L** to go up or open, **Space** for item actions, **Ctrl+K** for the menu, **Ctrl+P** for Places and **Ctrl+F** or **/** for filtering. **Ctrl+T**, **Ctrl+Tab** and **Ctrl+W** create, switch and close tabs. **Ctrl+C/X/V**, **Ctrl+N**, **F2**, **F5** and **Delete** handle file actions. Press **F1** for the shortcut list.
+With a keyboard, use **Shift+↑/↓** to extend selections, **Ctrl+↑/↓** to move the cursor, **Ctrl+Space** to toggle, **Ctrl+A** to select all, and **Ctrl+Shift+A** to clear. **Ctrl+←/→** switches tabs. Use **J/K** to navigate, **H/L** to go up or open, **Space** for item actions, **Ctrl+K** for the menu, **Ctrl+P** for Places and **Ctrl+F** or **/** for filtering. **Ctrl+T**, **Ctrl+Tab** and **Ctrl+W** create, switch and close tabs. **Ctrl+C/X/V**, **Ctrl+N**, **F2**, **F5** and **Delete** handle file actions. Press **F1** for the shortcut list.
 
 ### Android code editor
 

@@ -78,6 +78,8 @@ class Browser(Pane):
     def __init__(self, owner, initial, number):
         super().__init__(owner, initial, number)
         self.tree.pane = self
+        self.model.modelAboutToBeReset.connect(self.tree.reset_selection)
+        self.model.updated.connect(self.tree.complete_all)
         self.path.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.tree.setDragEnabled(True)
         self.tree.setAcceptDrops(True)
@@ -134,8 +136,10 @@ class Browser(Pane):
             ('Shift+J',lambda:self.step(1,True)), ('Shift+K',lambda:self.step(-1,True)),
             ('/',lambda:self.owner.find()), ('Space',lambda:self.owner.preview()),
             ('F7',lambda:self.owner.invoke('Folder')),
-            ('Ctrl+Right',lambda:self.owner.direct(False)),
-            ('Ctrl+Shift+Right',lambda:self.owner.direct(True))]:
+            ('Ctrl+Left',lambda:self.owner.focus_number(0)),
+            ('Ctrl+Right',lambda:self.owner.focus_number(1)),
+            ('Ctrl+Alt+C',lambda:self.owner.direct(False)),
+            ('Ctrl+Alt+M',lambda:self.owner.direct(True))]:
             short(self.tree,key,fn,True)
         self.update_filter()
 
@@ -202,16 +206,7 @@ class Browser(Pane):
             self.tree.setCurrentIndex(self.model.index(0,0,self.tree.rootIndex()))
 
     def step(self, delta, extend=False):
-        row = self.tree.currentIndex().row()
-        root = self.tree.rootIndex()
-        target = min(self.model.rowCount(root)-1,max(0,row+delta))
-        if target>=0:
-            index = self.model.index(target,0,root)
-            if extend:
-                flags = QItemSelectionModel.SelectionFlag
-                self.tree.selectionModel().setCurrentIndex(index, flags.Select | flags.Rows)
-            else:
-                self.tree.setCurrentIndex(index)
+        self.tree.step(delta,Qt.KeyboardModifier.ShiftModifier if extend else Qt.KeyboardModifier.NoModifier)
 
     def update_filter(self):
         flags = QDir.Filter.AllEntries | QDir.Filter.NoDotAndDotDot
@@ -436,8 +431,8 @@ class Explorer(PressWindow):
             ('Next pane or window','copy','F6',self.switch),
             ('Focus first pane','folder','Ctrl+1',lambda:self.focus_number(0)),
             ('Focus second pane','folder','Ctrl+2',lambda:self.focus_number(1)),
-            ('Copy to other pane','copy','Ctrl+Right',lambda:self.direct(False)),
-            ('Move to other pane','cut','Ctrl+Shift+Right',lambda:self.direct(True)),
+            ('Copy to other pane','copy','Ctrl+Alt+C',lambda:self.direct(False)),
+            ('Move to other pane','cut','Ctrl+Alt+M',lambda:self.direct(True)),
             ('Compare file contents','verify','Ctrl+Shift+V',self.compare),
             ('Select missing names','verify','Ctrl+Shift+M',self.missing),
             ('Float selection','open','Ctrl+Shift+D',self.float_selection),
@@ -459,6 +454,8 @@ class Explorer(PressWindow):
             ('Up one folder','up','Alt+Up  H',lambda:self.active.go(self.active.cwd.parent)),
             ('Back','back','Alt+Left',self.active.back),
             ('Open selection','open','Enter  L',lambda:self.invoke('Open')),
+            ('Select all','verify','Ctrl+A',self.active.tree.selectAll),
+            ('Clear selection','close','Ctrl+Shift+A',self.active.tree.deselect),
             ('Next row','plus','Down  J',lambda:self.active.step(1)),
             ('Previous row','minus','Up  K',lambda:self.active.step(-1)),
             ('Mixed view','disk','Ctrl+M',self.toggle_mixed),
@@ -647,6 +644,7 @@ class Explorer(PressWindow):
         elif self.active.search.isVisible():
             self.active.dismiss()
         else:
+            self.active.tree.reset_selection()
             self.active.tree.clearSelection()
 
     def finished(self):
