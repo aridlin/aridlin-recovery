@@ -12,7 +12,7 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Shift+J / Shift+K · Ctrl+A | Add next or previous row to selection · select all |
 | L / H or Enter / Backspace | Open or go up |
 | Ctrl+L · Alt+Left · Alt+Home | Address bar · back · home |
-| F6 or Ctrl+Tab · Ctrl+1 / Ctrl+2 | Switch panes or focus a numbered pane |
+| F6 · Ctrl+1 / Ctrl+2 | Switch panes or focus a numbered pane |
 | Ctrl+F or / · Esc | Filter the current folder · clear |
 | Ctrl+D · Ctrl+P · Ctrl+H | Pin or unpin · places · hidden files |
 | Ctrl+K · Shift+F10 | Command search · item menu |
@@ -26,14 +26,27 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Ctrl+B · Ctrl+Shift+B · Ctrl+Alt+B | Toggle selection in basket · float basket · clear basket |
 | Ctrl+Shift+D · Ctrl+C · Esc | Float selection · copy from shelf · restore |
 | Ctrl+Shift+S · Ctrl+Shift+L | Split or rejoin windows · layout and monitors |
-| Ctrl+T · Ctrl+W | New window · close |
+| Ctrl+T · Ctrl+W · Ctrl+Shift+T | New tab · close tab or last window · reopen tab |
+| Ctrl+Tab · Ctrl+Shift+Tab | Next or previous tab in this pane |
+| Alt+Down · Ctrl+Alt+N | Folder history · new window |
+| Alt+Enter · Ctrl+G | File details · Git inspection |
 | F9 or Ctrl+Alt+T · F4 | Terminal in active folder · styled Neovim |
 
 Hold the middle mouse button, then left-click a file. The source window hides. Drag from the small **Drag files** handle into another application, or use Copy to put the files on the system clipboard. Dragging the strip at the top moves the shelf. Restore or Esc brings back the original pane. Files stay in place. The desktop compositor may choose the final position, particularly on Wayland.
 
+### Tabs, history and Places
+
+Each pane keeps its own tabs. Reorder them by dragging. Middle-click a tab to close it. Switch tabs to restore the folder, filter, sort, selection, scroll position and view. Click a path segment to go there or middle-click it to open it in a tab. Ctrl+L edits the full path.
+
+Left-click the drive or folder emblem for the current tab’s recent folders. Drag a history entry onto a pane to navigate, or onto the tab strip to open it there. An already open folder in that pane is focused. Drop a folder on Places to save a favorite. The + beside Places toggles the current folder. Right-click a favorite to remove it.
+
+Places refreshes automatically. Linux uses lsblk and requests mounts through udisksctl. Windows uses the Storage PowerShell module to list eligible partitions. Choosing Mount requests administrator approval to assign a persistent drive letter. Protected partitions, locked volumes and unsupported filesystems may be absent. No drive is mounted just by opening Files.
+
+In a Git working tree, use the Git button for local status, unstaged or staged diffs and recent history. Status updates change labels in Details. Install Git on PATH for inspection. Alt+Enter shows the selected item’s path, size, permissions and modification time, with media information where ffprobe is available.
+
 ### Find a clip or document
 
-Downloads and Documents open newest first. Other folders open by name. Click the spinning drive in the active pane or choose **Layout → Mixed view**. This keeps one list visible and connects numbered rows to their thumbnails. The other pane keeps its folder. Scroll over either side, click a thumbnail to select its row, or double-click it for a larger preview. Click the **Mixed** heading once to isolate videos, again for images and once more to see everything.
+Downloads and Documents open newest first. Other folders open by name. Middle-click the drive or folder emblem in the active pane or choose **Layout → Mixed view**. Only items with decoded thumbnails appear. Connected previews fit their own proportions as you scroll. Return to Details to see all files and folders. The other pane keeps its folder. Scroll over either side, click a thumbnail to select its row, or double-click it for a larger preview. Click the **Mixed** heading once to isolate videos, again for images and once more to see everything.
 
 Press **Space** in either view. Use **Left / Right** or **J / K** to browse the folder with the preview open. Press **Space** again to return. Text and archive previews are excerpts. Office previews use embedded thumbnails or extracted text. PDF previews use the first page with Poppler. Video playback is silent and requires FFmpeg. On Linux, install FFmpeg, Poppler's `pdftoppm` and icoutils' `wrestool` for video, PDF and EXE previews. Windows can use the installed Shell thumbnail providers and reads EXE icon resources in a separate process.
 
@@ -55,9 +68,9 @@ F9 launches Ghostty at the active path if installed on PATH. Windows falls back 
 
 Install the test-signed APK on Android 8 or later. On Android 11 and later, turn on **Allow access to manage all files** when prompted, or open **Menu → Storage access** later. Places lists internal shared storage and mounted volumes. Android still protects other apps’ private data. Android 8–10 use the legacy storage permission. **Add** or **Ctrl+O** still opens the folder picker for providers or narrower grants.
 
-Each window has one pane. Use **Menu → New window** for Android multi-window where supported. Tap a row to open it. Long-press or tap the dots for copy, cut, rename, share, SHA-256 and delete as applicable. Within a window, copy or cut an item, navigate to the destination and choose **Paste**. Moving requires provider support. Android delete is permanent after confirmation. Use Share for handoff to other apps.
+Each window has one pane. Use the tab count at the top to add, switch or close tabs. The list icon toggles compact rows. Tap the folder title for ancestors and pinning, a file thumbnail for details, or the magnifier to filter. The striped button opens the menu. Image, video and PDF thumbnails load on two background threads with a 12 MiB memory cache. Use **Menu → New window** for Android multi-window where supported. Tap a row to open it. Long-press or tap the dots for copy, cut, rename, share, SHA-256 and delete as applicable. Within a window, copy or cut an item, navigate to the destination and choose **Paste**. Moving requires provider support. Android delete is permanent after confirmation. Use Share for handoff to other apps.
 
-With a keyboard, use **J/K** to navigate, **H/L** to go up or open, **Space** for item actions, **Ctrl+K** for the menu, **Ctrl+P** for Places and **Ctrl+F** or **/** for filtering. **Ctrl+C/X/V**, **Ctrl+N**, **Ctrl+T**, **F2**, **F5** and **Delete** handle file and window actions. Press **F1** for the shortcut list.
+With a keyboard, use **J/K** to navigate, **H/L** to go up or open, **Space** for item actions, **Ctrl+K** for the menu, **Ctrl+P** for Places and **Ctrl+F** or **/** for filtering. **Ctrl+T**, **Ctrl+Tab** and **Ctrl+W** create, switch and close tabs. **Ctrl+C/X/V**, **Ctrl+N**, **F2**, **F5** and **Delete** handle file actions. Press **F1** for the shortcut list.
 
 ### Android code editor
 

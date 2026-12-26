@@ -33,7 +33,9 @@ try:
             win.toggle_mixed()
             app.processEvents()
             assert win.active.rail.isVisible()
+            assert not win.active.model.rows
             win.grab().save(str(out/'mixed.png'))
+            win.toggle_mixed()
             previews=[]
             def preview():
                 dialog=app.activeModalWidget()
@@ -43,7 +45,6 @@ try:
             QTimer.singleShot(500,preview)
             win.preview()
             assert previews==['verification']
-            win.toggle_mixed()
             win.float_selection()
             assert win.shelf and not win.isVisible()
             win.shelf.grab().save(str(out/'shelf.png'))
@@ -56,12 +57,18 @@ try:
                 print('Detached across two displays', flush=True)
             win.join()
             assert len(win.panes)==2
+            win.close()
+            assert not win.isVisible()
             (out/'success.txt').write_text('Copy, rename, compare, missing names, mixed, preview, float, copy URL, detach, rejoin')
         except Exception:
             (out/'error.txt').write_text(traceback.format_exc())
         app.exit(1 if (out/"error.txt").exists() else 0)
     QTimer.singleShot(1400,check)
-    sys.exit(app.exec())
+    # Match the launcher's explicit Qt teardown before SIP finalization.
+    from PyQt6 import sip
+    code=app.exec()
+    sip.delete(app)
+    sys.exit(code)
 except Exception:
     (out/'error.txt').write_text(traceback.format_exc())
     raise

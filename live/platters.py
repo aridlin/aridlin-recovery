@@ -85,7 +85,9 @@ class Platter(QWidget):
         if reserve:
             p.translate(w-58,34)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            if self.kind in ('usb', 'winusb'):
+            if getattr(self.pane,'draw_folder',None) and self.pane.draw_folder(p,active,self.angle):
+                pass
+            elif self.kind in ('usb', 'winusb'):
                 self.flash(p, active)
             elif self.kind == 'win':
                 self.windows(p, active)

@@ -5,6 +5,7 @@ from PyQt6.QtCore import QMimeData, Qt, QUrl
 from PyQt6.QtGui import QCursor, QDrag, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from components import label
+from navigation import destination, FOLDER_MIME
 from fileview import Tree, icon
 from instruments import Key, bg, cream, leaf, line
 
@@ -52,7 +53,9 @@ class ExplorerTree(Tree):
             drag(self, paths)
 
     def dragEnterEvent(self, event):
-        if local_files(event.mimeData()) and event.possibleActions() & Qt.DropAction.CopyAction:
+        if event.mimeData().hasFormat(FOLDER_MIME) and destination(event.mimeData()):
+            event.acceptProposedAction()
+        elif local_files(event.mimeData()) and event.possibleActions() & Qt.DropAction.CopyAction:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
         else:
@@ -64,7 +67,10 @@ class ExplorerTree(Tree):
         self.dragEnterEvent(event)
         if event.isAccepted():
             self.pane.owner.activate(self.pane)
-            self.pane.owner.receive(local_files(event.mimeData()))
+            if event.mimeData().hasFormat(FOLDER_MIME):
+                self.pane.go(destination(event.mimeData()))
+            else:
+                self.pane.owner.receive(local_files(event.mimeData()))
 
 
 class Handle(Key):

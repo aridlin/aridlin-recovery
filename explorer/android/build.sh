@@ -15,7 +15,7 @@ bash native/build.sh "$stage"
 cp native/motions.c native/NEOVIM-LICENSE.txt Modal.java "$stage/assets/"
 "$tools/aapt2" compile --dir res -o "$stage/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml -A "$stage/assets" -o "$stage/app.apk" "$stage/res.zip"
-javac --release 11 -encoding UTF-8 -classpath "$jar" -d "$stage/classes" Files.java Press.java Shared.java TextDesk.java Modal.java Code.java
+javac --release 11 -encoding UTF-8 -classpath "$jar" -d "$stage/classes" Files.java Press.java Shared.java TextDesk.java Modal.java Code.java Previews.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$stage" "$stage"/classes/pl/aridlin/files/*.class
 (cd "$stage"; zip -qr app.apk classes.dex lib)
 "$tools/zipalign" -f 4 "$stage/app.apk" "$stage/aligned.apk"

@@ -91,14 +91,14 @@ class TestFiles(unittest.TestCase):
             self.assertEqual(self.p.model.rows[0].name,new.name)
         self.p.tree.setCurrentIndex(self.p.model.index(0,0))
         strip=self.p.strip
-        QTest.mouseClick(strip,Mouse.LeftButton,pos=QPoint(strip.width()-58,34))
+        QTest.mouseClick(strip,Mouse.MiddleButton,pos=QPoint(strip.width()-58,34))
         QTest.qWait(300)
         self.assertTrue(self.win.mixed)
         self.assertTrue(self.q.isHidden())
         self.assertTrue(self.p.rail.hit)
         self.assertTrue(any(Thumbnails.shared().folder.glob('*.png')))
         key(K.Key_I,M.ControlModifier|M.ShiftModifier)
-        self.assertEqual(self.p.selected(),[old])
+        self.assertEqual(self.p.model.rowCount(),0)
         key(K.Key_I,M.ControlModifier|M.ShiftModifier)
         self.assertEqual(self.p.selected(),[new])
         key(K.Key_M,M.ControlModifier)
@@ -111,6 +111,144 @@ class TestFiles(unittest.TestCase):
         self.assertEqual(self.p.model.folder,self.left)
         self.assertEqual(self.p.model.rowCount(),4)
         self.assertFalse(self.p.model.descending)
+
+    def test_folder_art(self):
+        from navigation import SYMBOLS
+        from folderart import platter
+        from PyQt6.QtGui import QPainter
+        marks=set(SYMBOLS.values())|{'home'}
+        for height in (57,68):
+            pictures=set()
+            for mark in marks:
+                frames=set()
+                for angle in (0,90,210):
+                    pic=QImage(116,height,QImage.Format.Format_ARGB32)
+                    pic.fill(0)
+                    painter=QPainter(pic)
+                    painter.translate(58,34)
+                    platter(painter,True,angle,mark,height)
+                    painter.end()
+                    frames.add(bytes(pic.constBits().asstring(pic.sizeInBytes())))
+                self.assertGreater(len(frames),1,mark)
+                pictures.add(frozenset(frames))
+            self.assertEqual(len(pictures),len(marks))
+
+    def test_tab_history_and_drops(self):
+        from navigation import FOLDER_MIME
+        from PyQt6.QtCore import QMimeData,QPointF
+        from PyQt6.QtGui import QDropEvent
+        p=self.p
+        self.win.resize(1440,900)
+        QTest.qWait(100)
+        plus=p.layout().itemAt(1).itemAt(2).widget()
+        self.assertTrue(p.rect().contains(plus.geometry()))
+        self.assertTrue(self.win.sidebar.rect().contains(self.win.sidebar.heading.itemAt(2).widget().geometry()))
+        p.go(self.right)
+        p.go(self.left)
+        QTest.qWait(140)
+        p.tree.setCurrentIndex(p.model.index(str(self.b)))
+        QTest.mouseClick(p.strip,Mouse.LeftButton,pos=QPoint(p.strip.width()-50,30))
+        self.assertTrue(p.history.isVisible())
+        self.assertEqual(p.history.count(),1)
+        data=QMimeData()
+        data.setData(FOLDER_MIME,p.history.item(0).text().encode())
+        def drop(widget):
+            event=QDropEvent(QPointF(6,7),Qt.DropAction.CopyAction,data,Mouse.LeftButton,M.NoModifier)
+            widget.dropEvent(event)
+            self.assertTrue(event.isAccepted())
+            QTest.qWait(130)
+        drop(p.tabs)
+        self.assertEqual(p.cwd,self.right)
+        self.assertEqual(p.tabs.count(),2)
+        self.assertFalse(p.tabs.live.recent)
+        drop(p.tabs)
+        self.assertEqual(p.tabs.count(),2)
+        key(K.Key_Tab,M.ControlModifier)
+        QTest.qWait(100)
+        self.assertEqual(p.cwd,self.left)
+        self.assertEqual(p.selected(),[self.b])
+        self.assertEqual(p.tabs.live.recent[0],self.right)
+        self.q.go(self.left)
+        drop(self.q.tree)
+        self.assertEqual(self.q.cwd,self.right)
+        self.assertFalse((self.left/self.right.name).exists())
+        drop(self.win.places.area)
+        self.assertIn(str(self.right),self.win.pins())
+        self.win.places.pin(self.right)
+        self.assertFalse(self.win.pins())
+        p.tree.setFocus()
+        key(K.Key_W,M.ControlModifier)
+        self.assertEqual(p.tabs.count(),1)
+        key(K.Key_T,M.ControlModifier|M.ShiftModifier)
+        QTest.qWait(110)
+        self.assertEqual(p.cwd,self.left)
+        self.assertEqual(p.tabs.count(),2)
+        self.assertEqual(p.selected(),[self.b])
+
+        p.tabs.moveTab(1,0)
+        close=p.tabs.tabButton(1,p.tabs.ButtonPosition.RightSide)
+        self.assertIn(self.right.name,close.accessibleName())
+        QTest.mouseClick(close,Mouse.LeftButton)
+        self.assertEqual(p.tabs.count(),1)
+        self.assertEqual(p.cwd,self.left)
+        self.assertTrue(self.b.exists())
+
+    def test_mixed_pages_and_layout(self):
+        from preview import arrange
+        from PyQt6.QtCore import QSize
+        for width in (160,330,430,700,1100):
+            sizes=[QSize(w,h) for w,h in [(1,480),(132,77),(320,320),(80,200),(480,10),(220,330),(24,24)]]
+            boxes=[]
+            y=0
+            for height,rect,_ in arrange(width,sizes):
+                r=rect.translated(0,y)
+                self.assertTrue(r.isValid() and r.right()<width and r.top()>=0)
+                self.assertFalse(any(r.intersects(b) for b in boxes))
+                boxes.append(r)
+                y+=height
+            self.assertGreater(len({b.height() for b in boxes}),2)
+        (self.left/'bad.png').write_text('bad')
+        for n in range(26):
+            im=QImage(50+n,100+n,QImage.Format.Format_RGB32)
+            im.fill(0x235633)
+            self.assertTrue(im.save(str(self.left/f'photo{n:02}.png')))
+        self.win.refresh()
+        QTest.qWait(250)
+        self.win.toggle_mixed()
+        QTest.qWait(660)
+        model=self.p.model
+        self.assertEqual(len(model.rows),18)
+        bar=self.p.tree.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        QTest.qWait(550)
+        self.assertEqual([x.name for x in model.rows],[f'photo{n:02}.png' for n in range(26)])
+        self.win.toggle_mixed()
+        self.assertEqual(len(model.rows),29)
+
+    def test_places_inventory(self):
+        from places import linux_devices
+        entries=list(linux_devices({'blockdevices':[{'children':[
+            {'path':'/dev/vda1','type':'part','fstype':'ext4','mountpoints':['/mnt/Test']},
+            {'path':'/dev/vda2','type':'part','fstype':'ntfs','label':'Test2','mountpoints':[None]},
+            {'path':'/dev/vda3','type':'part','fstype':'swap','mountpoints':[]}
+        ]}]}))
+        self.assertEqual(entries,[('Test','/dev/vda1',Path('/mnt/Test')),('Mount Test2','/dev/vda2',None)])
+        with patch.object(self.win.places.mount,'start') as start,patch('places.shutil.which',return_value='/usr/bin/udisksctl'):
+            self.win.places.attach(entries[1][1])
+            start.assert_called_once_with('udisksctl',['mount','--block-device','/dev/vda2'])
+
+    def test_repository(self):
+        from repository import Repository
+        import subprocess
+        subprocess.run(['git','init','-q',self.left],check=True)
+        self.p.repository()
+        self.assertEqual(self.p.repo,self.left)
+        sheet=Repository(self.p)
+        sheet.show()
+        QTest.qWait(300)
+        self.assertIn(self.b.name,sheet.output.toPlainText())
+        self.assertEqual(self.p.changes[self.a.name],'Untracked')
+        sheet.reject()
 
     def test_document(self):
         import zipfile

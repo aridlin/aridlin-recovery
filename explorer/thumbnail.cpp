@@ -40,7 +40,7 @@ int wmain(int argc, wchar_t **argv) {
     if (!image) {
         IShellItemImageFactory *factory=nullptr;
         if (FAILED(SHCreateItemFromParsingName(argv[1],nullptr,IID_PPV_ARGS(&factory)))) return 3;
-        HRESULT result=factory->GetImage({size,size},SIIGBF_BIGGERSIZEOK,&image);
+        HRESULT result=factory->GetImage({size,size},static_cast<SIIGBF>(SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY),&image);
         factory->Release();
         if (FAILED(result)) return 3;
     }

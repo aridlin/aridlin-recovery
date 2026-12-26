@@ -25,13 +25,128 @@ def caption(r):
     return date+'    /    '+('FOLDER' if r.folder else readable(r.size))
 
 
+def arrange(width, sizes):
+    """Fit one or two previews at a time, keeping source order and aspect."""
+    cells=[]
+    room=max(100,width-46)
+    n=0
+    while n<len(sizes):
+        a=sizes[n]
+        ratio=a.width()/a.height()
+        b=sizes[n+1] if n+1<len(sizes) else None
+        paired=b is not None and room>=352 and (room-15)/(ratio+b.width()/b.height())>=100
+        if not paired:
+            bounds=QSize(room,min(253,max(120,round(room*.54))))
+            size=a.scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1,1))
+            if a.width()<size.width():
+                size=a
+            gap=room-size.width()
+            x=32+round(gap*(.22 if n%2==0 else .70))
+            height=max(88,size.height()+22)
+            cells.append((height,QRect(x,(height-size.height())//2,size.width(),size.height()),False))
+            n+=1
+            continue
+        # The narrower image can sit higher or lower in the same band. Leave
+        # an uninterrupted return path for the connector to the far image.
+        r2=b.width()/b.height()
+        w1=round((room-16)*ratio/(ratio+r2))
+        w2=room-16-w1
+        limit=min(244,round(room*.50))
+        def fit(size,w):
+            bounds=QSize(min(size.width(),max(1,w)),min(size.height(),limit))
+            return size.scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1,1))
+        w1=max(1,w1)
+        w2=max(1,w2)
+        s1=fit(a,w1)
+        s2=fit(b,w2)
+        # Reclaim the space left by a small icon or a tall portrait.
+        if s1.width()<w1:
+            s2=fit(b,room-s1.width()-16)
+        elif s2.width()<w2:
+            s1=fit(a,room-s2.width()-16)
+        slack=max(0,room-s1.width()-s2.width()-16)
+        x1=32+slack//4
+        x2=x1+s1.width()+16+slack//3
+        shift=12+round(18*abs(ratio-r2)/(ratio+r2))
+        height=max(154,s1.height()+shift+24,s2.height()+shift+22)
+        top=height//2
+        y1=max(6,(top-s1.height())//2+top//3)
+        y2=min(height-s2.height()-8,top+(top-s2.height())//2)
+        cells.append((top,QRect(x1,y1,s1.width(),s1.height()),False))
+        cells.append((height-top,QRect(x2,y2-top,s2.width(),s2.height()),True))
+        n+=2
+    return cells
+
+
+class Details(QStyledItemDelegate):
+    def __init__(self,pane):
+        super().__init__(pane.tree)
+        self.pane=pane
+
+    def sizeHint(self,option,index):
+        return QSize(95,53)
+
+    def paint(self,p,option,index):
+        row=self.pane.model.rows[index.row()]
+        box=option.rect
+        col=index.column()
+        active=bool(option.state & QStyle.StateFlag.State_Selected)
+        hover=bool(option.state & QStyle.StateFlag.State_MouseOver)
+        p.save()
+        p.setClipRect(box)
+        p.fillRect(box,QColor('#155835' if active else dark if hover else '#062416'))
+        p.fillRect(box.x(),box.bottom(),box.width(),1,QColor(leaf if active else '#13402a'))
+        x=box.x()+8
+        y=box.center().y()
+        if col==0:
+            if active:
+                p.fillRect(box.x(),y-16,3,32,QColor(leaf))
+            art=index.data(Qt.ItemDataRole.DecorationRole)
+            if isinstance(art,QImage):
+                p.drawImage(x,y-10,art)
+            else:
+                art.paint(p,x,y-10,20,20)
+            x+=30
+            name=row.name
+            meta=[]
+            change=getattr(self.pane,"changes",{}).get(row.name)
+            if change:meta.append(change.upper())
+            if self.pane.tree.isColumnHidden(2):
+                meta.append(row.kind)
+            if self.pane.tree.isColumnHidden(1) and not row.folder:
+                meta.append(readable(row.size))
+            if self.pane.tree.isColumnHidden(3):
+                meta.append(QDateTime.fromMSecsSinceEpoch(row.modified//1000000).toString('dd MMM yy  HH:mm'))
+            if box.width()>320:
+                meta.append(row.access)
+            subtitle='   /   '.join(meta)
+        elif col==1:
+            name='—' if row.folder else readable(row.size)
+            subtitle='' if row.folder else f'{row.size:,} B'
+        elif col==2:
+            name=row.kind
+            subtitle=''
+        else:
+            date=QDateTime.fromMSecsSinceEpoch(row.modified//1000000)
+            name,subtitle=date.toString('dd MMM yyyy'),date.toString('HH:mm:ss')
+        width=max(0,box.right()-x-4)
+        p.setPen(QColor(leaf if active else cream))
+        p.setFont(font(14 if not col else 12,not col))
+        p.drawText(x,y-2 if subtitle else y+5,p.fontMetrics().elidedText(name,Qt.TextElideMode.ElideMiddle,width))
+        if subtitle:
+            p.setPen(QColor(mint))
+            p.setFont(font(11))
+            p.drawText(x,y+15,p.fontMetrics().elidedText(subtitle,Qt.TextElideMode.ElideRight,width))
+        p.restore()
+
+
 class LinkedRow(QStyledItemDelegate):
     def __init__(self,rail):
         super().__init__(rail)
         self.rail=rail
 
     def sizeHint(self,option,index):
-        return QSize(100,self.rail.pitch())
+        return QSize(100,self.rail.cells[index.row()][0] if index.row()<len(self.rail.cells) else 82)
 
     def paint(self,p,option,index):
         if index.column()!=0:return
@@ -69,8 +184,10 @@ class Rail(QWidget):
         super().__init__()
         self.pane=pane
         self.setAccessibleName('Linked thumbnails')
-        self.setToolTip('Click the heading to cycle all files, videos and images    Ctrl+Shift+I')
-        self.original=pane.tree.itemDelegate()
+        self.setToolTip('Click the heading to cycle previews, videos and images    Ctrl+Shift+I')
+        self.cells=[]
+        self.original=Details(pane)
+        pane.tree.setItemDelegate(self.original)
         self.linked=LinkedRow(self)
         self.cache=Thumbnails.shared()
         self.cache.ready.connect(self.receive)
@@ -82,36 +199,51 @@ class Rail(QWidget):
         self.hide()
         pane.tree.verticalScrollBar().valueChanged.connect(self.scrolled)
         pane.tree.selectionModel().selectionChanged.connect(self.update_view)
-        pane.model.updated.connect(self.update_view)
+        pane.model.updated.connect(self.reflow)
+        pane.tree.verticalScrollBar().rangeChanged.connect(self.more_if_near_end)
         self.setMouseTracking(True)
 
     def update_view(self):
         if self.isVisible():
             self.update()
 
-    def columns(self):
-        return 2 if self.pane.width()>=900 else 1
+    def reflow(self):
+        model=self.pane.model
+        if not model.mixed:
+            return
+        self.hit=[]
+        self.cells=arrange(self.width(),[model.sizes[r] for r in model.rows])
+        self.pane.tree.doItemsLayout()
+        self.update()
 
-    def pitch(self):
-        return 86 if self.columns()==2 else 124
+    def resizeEvent(self,event):
+        self.reflow()
 
     def mode(self,show):
         tree=self.pane.tree
-        if not show and self.pane.model.media:
-            self.pane.model.media=0
-            self.pane.model.reset_rows(self.pane.model.all,True)
+        if show:
+            self.pane.model.set_mixed(True)
+        tree.setUniformRowHeights(not show)
         tree.setItemDelegate(self.linked if show else self.original)
         tree.setVerticalScrollMode(tree.ScrollMode.ScrollPerPixel if show else tree.ScrollMode.ScrollPerItem)
         self.setVisible(show)
         self.pane.columns()
+        if not show:
+            self.pane.model.set_mixed(False)
         tree.doItemsLayout()
         if tree.currentIndex().isValid():
             tree.scrollTo(tree.currentIndex())
 
     def scrolled(self):
         if self.isVisible():
-            self.delay.start(65)
+            self.delay.start(60)
             self.update()
+            self.more_if_near_end()
+
+    def more_if_near_end(self):
+        bar=self.pane.tree.verticalScrollBar()
+        if self.isVisible() and bar.maximum()-bar.value()<self.height()*1.5:
+            self.pane.model.extend()
 
     def receive(self,key):
         if key in self.visible_keys and self.isVisible():
@@ -127,83 +259,73 @@ class Rail(QWidget):
         p.fillRect(self.rect(),QColor(bg))
         p.setFont(font(12,True))
         p.setPen(QColor(leaf))
-        title=('MIXED','VIDEOS','IMAGES')[pane.model.media]
-        p.drawText(QRect(22,0,w-32,start),MIDDLE,title+'    /    '+str(len(pane.model.rows))+' ITEMS')
+        model=pane.model
+        title=('MIXED','VIDEOS','IMAGES')[model.media]
+        suffix='+' if model.has_more else ''
+        p.drawText(QRect(22,0,w-32,start),MIDDLE,f'{title}    /    {len(model.rows)}{suffix}')
         p.fillRect(22,start-3,w-25,1,QColor(line))
         for x in range(max(w-65,20),w-8,6):
             p.drawLine(x,11,x-7,22)
         p.setClipRect(0,start,w,view.height())
         self.hit=[]
         self.visible_keys.clear()
+        if not model.rows:
+            p.setPen(QColor(mint))
+            p.drawText(self.rect(),CENTRE,'READING…' if model.token or model.has_more else 'NO THUMBNAILS')
         ix=tree.indexAt(QPoint(2,1))
         if ix.isValid():
-            columns=self.columns()
-            span=(w-32)//columns
-            first=ix.row()
-            count=view.height()//self.pitch()+4
-            for n in range(first,min(len(pane.model.rows),first+count)):
-                index=pane.model.index(n,0)
+            for n in range(max(0,ix.row()-1),min(len(model.rows),len(self.cells))):
+                index=model.index(n,0)
                 rect=tree.visualRect(index)
-                r=pane.model.rows[n]
-                if r.folder or not rect.isValid() or rect.y()>=view.height():
-                    continue
-                chosen=tree.selectionModel().isSelected(index)
+                if rect.y()>view.height()+160:
+                    break
                 y=rect.y()+start
-                h=rect.height()
-                centre=y+h//2
-                col=n%columns
-                x=24+col*span
-                top=y-col*h
-                tile=QRect(x,top+6,span-8,h*columns-14)
-                color=QColor(leaf if chosen else '#458958')
-                p.setPen(QPen(color,2 if chosen else 1))
-                if col:
-                    bottom=top+2*h-2
-                    p.drawPolyline(QPoint(0,centre),QPoint(7,centre),QPoint(17,centre+10),
-                        QPoint(17,bottom-5),QPoint(22,bottom),QPoint(x+10,bottom),
-                        QPoint(x+15,bottom-5),QPoint(x+15,tile.bottom()))
-                else:
-                    p.drawPolyline(QPoint(0,centre),QPoint(9,centre),QPoint(15,centre+6),QPoint(x,centre+6))
-                p.fillRect(0,centre-2,4,5,color)
+                _,offset,far=self.cells[n]
+                tile=offset.translated(0,y)
+                if not rect.isValid() or tile.bottom()<start or tile.top()>=start+view.height():
+                    continue
                 key=task(pane,n)
                 self.visible_keys.add(key)
                 value=self.cache.memory.get(key) if self.delay.isActive() else self.cache.request(key)
-                self.card(p,tile,n,r,value,color,chosen)
+                if not value or value[0].isNull():
+                    continue
+                chosen=tree.selectionModel().isSelected(index)
+                color=QColor(leaf if chosen else '#57976b')
+                p.setPen(QPen(color,2 if chosen else 1))
+                centre=y+rect.height()//2
+                x=tile.left()
+                if far:
+                    low=y+rect.height()-4
+                    target=tile.left()+min(17,tile.width()//2)
+                    p.drawPolyline(QPoint(0,centre),QPoint(9,centre),QPoint(19,centre+10),
+                                   QPoint(19,low-6),QPoint(25,low),QPoint(target-4,low),
+                                   QPoint(target,low-4),QPoint(target,tile.bottom()))
+                else:
+                    joint=min(x-10,27)
+                    dest=tile.center().y()
+                    p.drawPolyline(QPoint(0,centre),QPoint(9,centre),QPoint(joint,dest),QPoint(x,dest))
+                p.fillRect(0,centre-2,4,5,color)
+                self.card(p,tile,n,model.rows[n],value[0],color,chosen)
                 self.hit.append((tile,n))
         p.end()
 
-    def card(self,p,box,n,row,value,color,chosen):
+    def card(self,p,box,n,row,image,color,chosen):
         p.save()
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(box,QColor(dark))
-        p.setClipRect(box.adjusted(2,2,-2,-2),Qt.ClipOperation.IntersectClip)
-        if value and not value[0].isNull():
-            image=value[0]
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            size=image.size().scaled(box.size(),Qt.AspectRatioMode.KeepAspectRatio)
-            target=QRect(QPoint(),size)
-            target.moveCenter(box.center())
-            p.drawImage(target,image)
-        elif value:
-            text=value[1]
-            p.setFont(font(11 if text else 14,not text))
-            p.setPen(QColor(cream if text else mint))
-            p.drawText(box.adjusted(12,27,-10,-6),int(ALIGN.AlignTop|ALIGN.AlignLeft)|int(Qt.TextFlag.TextWrapAnywhere),
-                       text[:420] if text else row.name)
-        else:
-            p.setPen(QColor(line))
-            for x in range(box.x(),box.right(),8):
-                p.drawLine(x,box.bottom(),x+64,box.bottom()-64)
-        p.setFont(font(11,True))
-        ext=Path(row.name).suffix[1:8].upper()
-        tag=f' {n+1:02} / {ext or "FILE"} '
-        badge=QRect(box.x()+2,box.y()+2,p.fontMetrics().horizontalAdvance(tag)+5,19)
-        p.fillRect(badge,QColor(leaf if chosen else bg))
-        p.setPen(QColor(bg if chosen else leaf))
-        p.drawText(badge,CENTRE,tag)
-        p.restore()
+        p.drawImage(box,image)
+        if box.width()>49 and box.height()>32:
+            p.setFont(font(11,True))
+            ext=row.suffix[:7].upper()
+            tag=f' {n+1:02} / {ext} ' if box.width()>110 else f' {n+1:02} '
+            badge=QRect(box.x(),box.y(),p.fontMetrics().horizontalAdvance(tag)+5,19)
+            p.fillRect(badge,QColor(leaf if chosen else bg))
+            p.setPen(QColor(bg if chosen else leaf))
+            p.drawText(badge,CENTRE,tag)
         p.setPen(QPen(color,2 if chosen else 1))
         p.drawRect(box)
-        p.fillRect(box.right()-17,box.top(),18,3,color)
+        p.fillRect(box.right()-min(17,box.width()-1),box.top(),min(18,box.width()),3,color)
+        p.restore()
 
     def at(self,event):
         return next((n for rect,n in self.hit if rect.contains(event.position().toPoint())
@@ -229,7 +351,7 @@ class Rail(QWidget):
 
     def wheelEvent(self,event):
         bar=self.pane.tree.verticalScrollBar()
-        delta=event.pixelDelta().y() or int(event.angleDelta().y()*self.pitch()/120)
+        delta=event.pixelDelta().y() or int(event.angleDelta().y()*92/120)
         bar.setValue(bar.value()-delta)
         event.accept()
 
@@ -370,3 +492,75 @@ class QuickLook(PressDialog):
             self.player.waitForFinished(300)
             self.player.deleteLater()
             self.player=None
+
+
+class Properties(PressDialog):
+    """Details for one selected file or folder, independent of column visibility."""
+    def __init__(self,pane,index):
+        super().__init__(pane.owner)
+        self.setWindowTitle('Details')
+        self.resize(min(710,pane.owner.width()-30),390)
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(26,30,26,22)
+        row=pane.model.rows[index.row()]
+        self.path=pane.cwd/row.name
+        layout.addWidget(label('DETAILS     /     '+row.kind[:24],18,leaf))
+        date=QDateTime.fromMSecsSinceEpoch(row.modified//1000000)
+        lines=[('Name',row.name),('Folder',str(pane.cwd)),
+               ('Size',None if row.folder else f'{readable(row.size)}    /    {row.size:,} bytes'),
+               ('Modified',date.toString('yyyy-MM-dd HH:mm:ss.zzz')),
+               ('Access',row.access),('Git',pane.changes.get(row.name))]
+        for name,value in lines:
+            if value is None:continue
+            bar=QHBoxLayout()
+            key=label(name.upper(),12,mint)
+            key.setFixedWidth(100)
+            bar.addWidget(key)
+            text=label('',14,cream)
+            text.setTextFormat(Qt.TextFormat.PlainText)
+            text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            text.setText(value)
+            text.setToolTip(value)
+            text.setMinimumWidth(1)
+            text.setWordWrap(True)
+            bar.addWidget(text,1)
+            layout.addLayout(bar)
+        self.media=label('',13,leaf)
+        layout.addWidget(self.media)
+        layout.addStretch()
+        actions=QHBoxLayout()
+        actions.addWidget(Key('COPY PATH',self.copy,'copy',mini=True))
+        actions.addWidget(Key('CLOSE',self.reject,'close',mini=True))
+        layout.addLayout(actions)
+        self.probe=QProcess(self)
+        from media import IMAGE
+        if not row.folder and row.suffix in MOVIE|IMAGE and not self.path.is_symlink():
+            self.probe.finished.connect(self.describe)
+            self.probe.start('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-select_streams','v:0',
+                '-show_entries','stream=codec_name,width,height:format=duration','-of','json',str(self.path)])
+            timer=QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self.probe.kill)
+            timer.start(5000)
+
+    def done(self,result):
+        self.probe.kill()
+        self.probe.waitForFinished(300)
+        super().done(result)
+
+    def describe(self,code,*args):
+        import json
+        if code:return
+        try:
+            data=json.loads(bytes(self.probe.readAllStandardOutput()))
+            stream=data['streams'][0]
+            text=f"{stream['width']} × {stream['height']}    /    {stream['codec_name'].upper()}"
+            duration=data.get('format',{}).get('duration')
+            if duration:text+=f'    /    {float(duration):.2f} s'
+            self.media.setText(text)
+        except (ValueError,TypeError,KeyError,IndexError):pass
+
+    def copy(self):
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(str(self.path))
+        self.accept()

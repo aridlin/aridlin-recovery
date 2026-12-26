@@ -70,6 +70,7 @@ public final class Shared extends ContentProvider {
                 Files.Entry e=new Files.Entry();
                 e.name=roots.getOrDefault(f,f.getName());
                 e.uri=uri(f);e.type=type(f);e.bytes=f.length();e.modified=f.lastModified();
+                e.repo=e.folder() && new File(f,".git").exists();
                 items.add(e);
             }
             return items;
