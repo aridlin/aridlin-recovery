@@ -10,6 +10,10 @@ The native Qt console runs in Hyprland. The Earth rotates using locally stored c
 
 ## Desktop diagnostics on Windows and Linux
 
+[Windows x64 ZIP](https://github.com/aridlin/aridlin-recovery/releases/download/v0.5.0/Aridlin-Desktop-Windows-x64.zip) · [Linux x86-64 archive](https://github.com/aridlin/aridlin-recovery/releases/download/v0.5.0/Aridlin-Desktop-Linux-x86_64.tar.gz) · [SHA-256 checksums](https://github.com/aridlin/aridlin-recovery/releases/download/v0.5.0/SHA256SUMS)
+
+Extract the whole archive and launch **Aridlin.exe** on Windows or **./Aridlin** on Linux. Both downloads include Python and Qt.
+
 [Aridlin Desktop](desktop/) checks the running computer. Select a disk or partition for a drive check, run system diagnosis, explore the partition map, review network links or compare a file with its SHA-256 digest. The header doubles as a draggable title bar. Double-click to maximize or restore. Offline repairs still require the recovery USB.
 
 ## Live USB display settings
