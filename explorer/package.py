@@ -11,7 +11,7 @@ def assemble(runtime_dir, out):
     root = Path(__file__).resolve().parents[1]
     out.mkdir(parents=True, exist_ok=True)
     name = 'Aridlin-Files'
-    payload = [root/'explorer'/n for n in ('app.py','operations.py','shelf.py','commands.py')]
+    payload = [root/'explorer'/n for n in ('app.py','operations.py','shelf.py','commands.py','preview.py','media.py','directory.py')]
     payload += [root/'live'/(n+'.py') for n in (
         'files','fileops','fileview','instruments','dumbass','platters','volumes','fields','pressdialog','pressmenu')]
     payload += [root/'live/press.lua',root/'dither-press/components.py',root/'desktop/titlebar.py']
@@ -26,6 +26,10 @@ def assemble(runtime_dir, out):
         exe = Path(stage)/(name+'.exe')
         subprocess.run(['x86_64-w64-mingw32-gcc','-municode','-mwindows','-Os','-s',
                         str(root/'explorer/launcher.c'),'-o',str(exe)],check=True)
+        helper = Path(stage)/'thumbnail.exe'
+        subprocess.run(['x86_64-w64-mingw32-g++','-std=c++17','-Os','-municode','-static','-s',
+                        str(root/'explorer/thumbnail.cpp'),'-o',str(helper),'-lgdi32','-lshell32',
+                        '-lole32','-luuid'],check=True)
         with zipfile.ZipFile(runtime_dir/'Aridlin-Desktop-Windows-x64.zip') as src, \
                 zipfile.ZipFile(out/(name+'-Windows-x64.zip'),'w',zipfile.ZIP_DEFLATED) as dst:
             for path in src.namelist():
@@ -33,6 +37,7 @@ def assemble(runtime_dir, out):
                     dst.writestr(path.replace('Aridlin-Desktop/',name+'/',1),src.read(path))
             for path, file in files.items():
                 dst.write(file,path)
+            dst.write(helper,name+'/explorer/thumbnail.exe')
             dst.write(exe,name+'/'+exe.name)
     with tarfile.open(runtime_dir/'Aridlin-Desktop-Linux-x86_64.tar.gz','r|gz') as src, \
             tarfile.open(out/(name+'-Linux-x86_64.tar.gz'),'w:gz') as dst:

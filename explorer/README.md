@@ -15,7 +15,9 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | F6 or Ctrl+Tab · Ctrl+1 / Ctrl+2 | Switch panes or focus a numbered pane |
 | Ctrl+F or / · Esc | Filter the current folder · clear |
 | Ctrl+D · Ctrl+P · Ctrl+H | Pin or unpin · places · hidden files |
-| Ctrl+K · Space or Shift+F10 | Command search · item menu |
+| Ctrl+K · Shift+F10 | Command search · item menu |
+| Space · Left / Right · Esc | Quick preview · previous / next file · close |
+| Ctrl+M · Ctrl+Shift+I | Mixed view · cycle videos / images / all |
 | Ctrl+C / X / V · Ctrl+Shift+C | Copy / cut / paste · copy paths |
 | Ctrl+Right · Ctrl+Shift+Right | Copy or move the selection to the opposite pane |
 | Ctrl+Shift+M | Select visible names absent from the other folder |
@@ -28,6 +30,14 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | F9 or Ctrl+Alt+T · F4 | Terminal in active folder · styled Neovim |
 
 Hold the middle mouse button, then left-click a file. The source window hides. Drag from the small **Drag files** handle into another application, or use Copy to put the files on the system clipboard. Dragging the strip at the top moves the shelf. Restore or Esc brings back the original pane. Files stay in place. The desktop compositor may choose the final position, particularly on Wayland.
+
+### Find a clip or document
+
+Downloads and Documents open newest first. Other folders open by name. Click the spinning drive in the active pane or choose **Layout → Mixed view**. This keeps one list visible and connects numbered rows to their thumbnails. The other pane keeps its folder. Scroll over either side, click a thumbnail to select its row, or double-click it for a larger preview. Click the **Mixed** heading once to isolate videos, again for images and once more to see everything.
+
+Press **Space** in either view. Use **Left / Right** or **J / K** to browse the folder with the preview open. Press **Space** again to return. Text and archive previews are excerpts. Office previews use embedded thumbnails or extracted text. PDF previews use the first page with Poppler. Video playback is silent and requires FFmpeg. On Linux, install FFmpeg, Poppler's `pdftoppm` and icoutils' `wrestool` for video, PDF and EXE previews. Windows can use the installed Shell thumbnail providers and reads EXE icon resources in a separate process.
+
+Directory scans run separately from the four preview workers. The in-memory preview cache targets 96 MiB. Image thumbnails can remain after the source drive is removed. The disk cache is periodically trimmed to 128 MiB under `thumbnails-v1` in the application cache. Set `ARIDLIN_FILES_CACHE` to choose another parent folder. Close Files before removing that cache folder.
 
 ### Collect files from several folders
 
@@ -43,11 +53,19 @@ F9 launches Ghostty at the active path if installed on PATH. Windows falls back 
 
 ## Android
 
-Install the test-signed APK on Android 8 or later. Use **Open folder** or **Ctrl+O** and grant access in the system folder picker. Places remembers the granted roots. Its row menu can forget a folder without deleting the data. Android controls which roots and provider operations are available.
+Install the test-signed APK on Android 8 or later. On Android 11 and later, turn on **Allow access to manage all files** when prompted, or open **Menu → Storage access** later. Places lists internal shared storage and mounted volumes. Android still protects other apps’ private data. Android 8–10 use the legacy storage permission. **Add** or **Ctrl+O** still opens the folder picker for providers or narrower grants.
 
 Each window has one pane. Use **Menu → New window** for Android multi-window where supported. Tap a row to open it. Long-press or tap the dots for copy, cut, rename, share, SHA-256 and delete as applicable. Within a window, copy or cut an item, navigate to the destination and choose **Paste**. Moving requires provider support. Android delete is permanent after confirmation. Use Share for handoff to other apps.
 
 With a keyboard, use **J/K** to navigate, **H/L** to go up or open, **Space** for item actions, **Ctrl+K** for the menu, **Ctrl+P** for Places and **Ctrl+F** or **/** for filtering. **Ctrl+C/X/V**, **Ctrl+N**, **Ctrl+T**, **F2**, **F5** and **Delete** handle file and window actions. Press **F1** for the shortcut list.
+
+### Android code editor
+
+Open a source or text file, or select **Edit text** / **F4**. Tap the mode indicator or press **Esc** for Normal mode. Use **i** to insert, **v** to select, and **h j k l**, **w b e**, **0 $**, **gg G** to move. Counts work with motions and line operators. Try **cw**, **dw**, **dd**, **yy**, **p**, **u** and **Ctrl+R**. Hold the mode indicator or press **:** in Normal mode for commands. Try **:help**, **:42**, **:w**, **:wq**, **:q** or **:q!**.
+
+The editor includes line numbers, code colouring, automatic indentation, a scrollable punctuation row, find and replace, and **Ctrl+S**. It accepts UTF-8 and BOM-marked UTF-16 text up to 1 MiB. It checks the source again before saving and verifies the result. Shared-storage saves use a sibling temporary file and atomic replacement. Other providers control their own write semantics.
+
+The APK contains [modified native word motions](android/native/motions.c) from [Neovim 0.11.5](https://github.com/neovim/neovim/blob/v0.11.5/src/nvim/textobject.c) with the [upstream license](android/native/NEOVIM-LICENSE.txt). The port walks the Android UTF-16 buffer, with simplified character classes and no folds. Android implements modes, operators, editing and undo. There is no Termux dependency, Lua runtime or plugin host.
 
 ## Build and test
 
@@ -58,7 +76,7 @@ python3 explorer/app.py
 python3 -B explorer/test_app.py
 ```
 
-For portable desktop builds, use MinGW-w64 and a directory containing both trusted archives produced by [desktop/package.sh](../desktop/package.sh). Only their runtime and license directories are reused. For Android use JDK 17+, the Android 35 platform, SDK build-tools 35.0.0, and zip. Set ANDROID_SDK_ROOT and optionally ANDROID_USER_HOME for the local debug key.
+For portable desktop builds, use MinGW-w64 C and C++ compilers and a directory containing both trusted archives produced by [desktop/package.sh](../desktop/package.sh). Only their runtime and license directories are reused. For Android use a Linux JDK 17+ with JNI headers, Clang, LLD, llvm-readelf, the Android 35 platform, SDK build-tools 35.0.0, and zip. Set JNI_INCLUDE to the JDK include folder if javac comes from a runtime without headers. Set ANDROID_SDK_ROOT and optionally ANDROID_USER_HOME for the local debug key.
 
 ```sh
 python3 explorer/package.py /path/to/desktop-archives /path/to/output

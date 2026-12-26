@@ -10,14 +10,16 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent/'live'), str(HERE.parent/'dither-press')]
 
 from PyQt6 import sip
-from PyQt6.QtCore import (QDir, QFile, QItemSelection, QItemSelectionModel, QSettings, QStandardPaths,
-                          QStorageInfo, QThread, QTimer, QUrl, Qt, pyqtSignal)
+from PyQt6.QtCore import (QDir, QEvent, QFile, QItemSelection, QItemSelectionModel, QSettings, QStandardPaths,
+                          QStorageInfo, QThread, QUrl, Qt, pyqtSignal)
 from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QSplitter, QSizePolicy
 
 import fields
 import operations
 from commands import Commands
+from directory import Directory
+from preview import Rail, QuickLook
 from components import Confirm, PressPanel, PressWindow, application, label
 from files import Pane
 from fileview import FILE_STYLE, FileView, icon
@@ -72,6 +74,13 @@ def locations():
 class Browser(Pane):
     treeType = ExplorerTree
 
+    def make_model(self):
+        self.tree.setUniformRowHeights(True)
+        model = Directory(self)
+        if self.owner.settings.value('hidden',False,type=bool):
+            model.setFilter(QDir.Filter.Hidden)
+        return model
+
     def __init__(self, owner, initial, number):
         super().__init__(owner, initial, number)
         self.tree.pane = self
@@ -82,7 +91,6 @@ class Browser(Pane):
         self.tree.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.path.setAccessibleName('Folder path')
         self.path.setFont(QApplication.font())
-        self.model.setNameFilterDisables(False)
         self.search = fields.PressLine()
         self.search.setAccessibleName('Filter this folder')
         self.search.setPlaceholderText('Filter files in this folder')
@@ -90,6 +98,16 @@ class Browser(Pane):
         self.search.returnPressed.connect(self.focus_results)
         self.layout().insertWidget(2, self.search)
         self.search.hide()
+        self.rail = Rail(self)
+        self.layout().removeWidget(self.tree)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addWidget(self.tree,10)
+        row.addWidget(self.rail,12)
+        self.layout().insertLayout(3,row,1)
+        self.strip.installEventFilter(self)
+        self.strip.setMouseTracking(True)
+        self.strip.setToolTip('Click the drive to toggle mixed view    Ctrl+M')
         for key, command in owner.actions:
             if key:
                 short(self.tree, key, lambda c=command: self.owner.invoke(c), True)
@@ -100,12 +118,23 @@ class Browser(Pane):
             ('H', lambda:self.go(self.cwd.parent)), ('L', self.open_current),
             ('J',lambda:self.step(1)), ('K',lambda:self.step(-1)),
             ('Shift+J',lambda:self.step(1,True)), ('Shift+K',lambda:self.step(-1,True)),
-            ('/',lambda:self.owner.find()), ('Space',lambda:self.owner.contextMenu()),
+            ('/',lambda:self.owner.find()), ('Space',lambda:self.owner.preview()),
             ('F7',lambda:self.owner.invoke('Folder')),
             ('Ctrl+Right',lambda:self.owner.direct(False)),
             ('Ctrl+Shift+Right',lambda:self.owner.direct(True))]:
             short(self.tree,key,fn,True)
         self.update_filter()
+
+    def eventFilter(self,obj,event):
+        if obj is getattr(self,'strip',None) and event.type() in (QEvent.Type.MouseButtonPress,QEvent.Type.MouseMove):
+            disk = obj.width()>=315 and event.position().x() >= obj.width()-115
+            obj.setCursor(Qt.CursorShape.PointingHandCursor if disk else Qt.CursorShape.ArrowCursor)
+            if disk and event.type()==QEvent.Type.MouseButtonPress and event.button()==Qt.MouseButton.LeftButton:
+                self.tree.setFocus()
+                self.owner.activate(self)
+                self.owner.toggle_mixed()
+                return True
+        return super().eventFilter(obj,event)
 
     def open_current(self):
         if self.tree.currentIndex().isValid():
@@ -113,8 +142,7 @@ class Browser(Pane):
 
     def focus_results(self):
         self.tree.setFocus()
-        # QFileSystemModel queues its filter update on the event loop.
-        QTimer.singleShot(15,self.select_result)
+        self.select_result()
 
     def select_result(self):
         if self.tree.hasFocus():
@@ -140,7 +168,7 @@ class Browser(Pane):
 
     def filter(self, text):
         self.tree.clearSelection()
-        self.model.setNameFilters(['*'+text+'*'] if text else [])
+        self.model.filter(text)
 
     def dismiss(self):
         self.search.clear()
@@ -159,8 +187,14 @@ class Browser(Pane):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.tree.setColumnHidden(1, self.width() < 350)
-        self.tree.setColumnHidden(3, self.width() < 660)
+        self.columns()
+        if hasattr(self,'rail') and not self.rail.isHidden() and (event.oldSize().width()<900)!=(self.width()<900):
+            self.tree.doItemsLayout()
+
+    def columns(self):
+        mixed = hasattr(self,'rail') and not self.rail.isHidden()
+        self.tree.setColumnHidden(1, mixed or self.width() < 350)
+        self.tree.setColumnHidden(3, mixed or self.width() < 660)
         self.tree.setColumnWidth(3, 167)
         self.capacity.setVisible(self.width() >= 360)
         self.info.setVisible(self.width() >= 285 and self.height() >= 296)
@@ -208,6 +242,7 @@ class Explorer(PressWindow):
         self.settings = QSettings('Aridlin', 'Files')
         self.mode = self.settings.value('layout', 'Auto')
         self.panes = []
+        self.mixed = False
         self.active = self.job = self.shelf = self.partner = None
         self.setMinimumSize(568, 432)
         self.body.setSpacing(10)
@@ -274,6 +309,7 @@ class Explorer(PressWindow):
             ('F1',self.commands), ('Ctrl+Shift+P',self.commands),
             ('Ctrl+1',lambda:self.focus_number(0)),('Ctrl+2',lambda:self.focus_number(1)),
             ('Ctrl+Tab',self.switch), ('Alt+Home',lambda:self.active.go(Path.home())),
+            ('Ctrl+M',self.toggle_mixed), ('Ctrl+Shift+I',self.cycle_media),
             ('F6',self.switch), ('Ctrl+L',self.address), ('F5',self.refresh),
             ('Alt+Up',lambda:self.active.go(self.active.cwd.parent)),
             ('Alt+Left',lambda:self.active.back()), ('Ctrl+H',self.toggle_hidden),
@@ -306,19 +342,21 @@ class Explorer(PressWindow):
         spacious = spacious and width >= (1040 if len(self.panes)>1 else 830) and self.height() >= 600
         self.sidebar.setVisible(spacious)
         self.hud.setText(('BIG SCREEN' if spacious else 'LAPTOP') if width >= 690 else '')
-        self.caption.setText('DUAL PANE' if len(self.panes)>1 else 'SINGLE PANE')
-        for keys, cutoff in [(self.tools, 846), (self.bottom, 984)]:
+        self.caption.setText('MIXED' if self.mixed else 'DUAL PANE' if len(self.panes)>1 else 'SINGLE PANE')
+        for keys, cutoff in [(self.tools, 925), (self.bottom, 984)]:
             for key in keys:
                 key.setText(key.accessibleName().upper() if width >= cutoff else '')
         split = self.split_button
         name = 'Join' if self.partner else 'Split' if len(self.panes)==2 else 'Dual'
         split.setAccessibleName(name)
         split.setToolTip(name+'   Ctrl+Shift+S')
-        split.setText(name.upper() if width >= 846 else '')
+        split.setText(name.upper() if width >= 925 else '')
         for pane in self.panes:
             pane.strip.setFixedHeight(68 if spacious else 57)
 
     def focus_number(self, index):
+        if self.mixed and len(self.panes)==2 and self.active is not self.panes[index]:
+            self.toggle_mixed()
         if len(self.panes)==2:
             self.panes[index].tree.setFocus()
         elif self.partner and self.active.strip.number!=f'{index+1:02}':
@@ -356,12 +394,45 @@ class Explorer(PressWindow):
             ('Open selection','open','Enter  L',lambda:self.invoke('Open')),
             ('Next row','plus','Down  J',lambda:self.active.step(1)),
             ('Previous row','minus','Up  K',lambda:self.active.step(-1)),
-            ('Context menu','settings','Space',self.contextMenu)]
+            ('Mixed view','disk','Ctrl+M',self.toggle_mixed),
+            ('Show videos, images or all','file','Ctrl+Shift+I',self.cycle_media),
+            ('Preview file','file','Space',self.preview),
+            ('Context menu','settings','Shift+F10',self.contextMenu)]
         for sequence,name in self.actions:
             if name!='Float':
                 items.append((('New ' if name in ('Folder','File') else '')+name,
                               self.glyphs[name],sequence,lambda n=name:self.invoke(n)))
         Commands(self,items).choose()
+
+    def preview(self):
+        index=self.active.tree.currentIndex()
+        if not index.isValid() or self.active.model.rows[index.row()].folder:
+            return self.note('Select a file to preview.')
+        look=QuickLook(self.active)
+        look.exec()
+        look.deleteLater()
+        self.activateWindow()
+        self.active.tree.setFocus()
+
+    def toggle_mixed(self):
+        if self.job:
+            return
+        self.mixed = not self.mixed
+        for pane in self.panes:
+            if pane is not self.active:
+                pane.setVisible(not self.mixed)
+        self.active.rail.mode(self.mixed)
+        self.active.tree.setFocus()
+        self.adapt()
+
+    def cycle_media(self):
+        if self.job:
+            return
+        if not self.mixed:
+            self.toggle_mixed()
+        self.active.model.cycle_media()
+        self.active.focus_results()
+        self.active.stats()
 
     def direct(self, move):
         dest = self.other()
@@ -372,6 +443,8 @@ class Explorer(PressWindow):
         self.start('Moving' if move else 'Copying',lambda progress:operations.transfer(paths,folder,move,progress))
 
     def switch(self):
+        if self.mixed and not self.partner:
+            self.toggle_mixed()
         if self.partner:
             self.partner.raise_()
             self.partner.activateWindow()
@@ -385,6 +458,8 @@ class Explorer(PressWindow):
     def detach(self, screen=None):
         if self.job:
             return
+        if self.mixed:
+            self.toggle_mixed()
         if self.partner:
             return self.join()
         if len(self.panes) == 1:
@@ -414,6 +489,10 @@ class Explorer(PressWindow):
         peer = self.partner
         if not peer or peer.job or peer.shelf:
             return self.note('Finish the other window’s task first.')
+        if peer.mixed:
+            peer.toggle_mixed()
+        if self.mixed:
+            self.toggle_mixed()
         self.partner = peer.partner = None
         moved = peer.panes.pop()
         first = moved.strip.number=='01'
@@ -577,6 +656,8 @@ class Explorer(PressWindow):
             menu.addAction(icon('verify' if self.mode==mode else 'settings'),mode,
                            lambda _,m=mode:self.set_layout(m))
         menu.addSeparator()
+        menu.addAction(icon('verify' if self.mixed else 'disk'),'Mixed view    Ctrl+M',self.toggle_mixed)
+        menu.addAction(icon('file'),'Videos / Images / All    Ctrl+Shift+I',self.cycle_media)
         menu.addAction(icon('open'),'New window',self.new_window)
         if len(self.panes)==2:
             for i,screen in enumerate(QApplication.screens(),1):
@@ -600,6 +681,7 @@ class Explorer(PressWindow):
     def menu(self, pos):
         paths = self.active.selected()
         menu = PressMenu(self, paths[0].name if len(paths)==1 else f'{len(paths)} SELECTED' if paths else self.active.cwd.name)
+        menu.addAction(icon('file'),'Preview\tSpace',self.preview).setEnabled(len(paths)==1)
         for seq, name in [('Return','Open')] + self.actions:
             if name in ('Copy','Folder','Float'):
                 menu.addSeparator()
@@ -783,13 +865,23 @@ class Explorer(PressWindow):
         pane = self.active
         selection = QItemSelection()
         root = pane.tree.rootIndex()
-        for row in range(pane.model.rowCount(root)):
-            idx = pane.model.index(row,0,root)
-            if not os.path.lexists(other.cwd / pane.model.fileName(idx)):
-                selection.select(idx,idx)
-        pane.tree.selectionModel().select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect |
-                                          QItemSelectionModel.SelectionFlag.Rows)
-        self.note(f'{len(pane.selected())} visible names absent from the other folder')
+        if pane.model.token or other.model.token:
+            return self.note('Wait for both folders to finish loading.')
+        names={os.path.normcase(r.name) for r in other.model.all}
+        first=None
+        total=0
+        for i,row in enumerate(pane.model.rows):
+            if os.path.normcase(row.name) not in names:
+                total+=1
+                if first is None:
+                    first=i
+            elif first is not None:
+                selection.select(pane.model.index(first,0),pane.model.index(i-1,3))
+                first=None
+        if first is not None:
+            selection.select(pane.model.index(first,0),pane.model.index(pane.model.rowCount(root)-1,3))
+        pane.tree.selectionModel().select(selection,QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self.note(f'{total} visible names absent from the other folder')
 
     def compare(self):
         paths = self.active.selected()
