@@ -1,0 +1,8 @@
+<resources>
+    <style name="Press" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#031c10</item>
+        <item name="android:colorAccent">#86ee76</item>
+        <item name="android:statusBarColor">#031c10</item>
+        <item name="android:navigationBarColor">#031c10</item>
+    </style>
+</resources>

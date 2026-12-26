@@ -73,6 +73,7 @@ class Job(QThread):
 
 
 class Pane(QWidget):
+    treeType = Tree
     def __init__(self, owner, initial, number):
         super().__init__()
         self.owner = owner
@@ -95,7 +96,7 @@ class Pane(QWidget):
         self.path.returnPressed.connect(lambda:self.go(Path(self.path.text()).expanduser()))
         nav.addWidget(self.path,1)
         box.addLayout(nav)
-        self.tree = Tree()
+        self.tree = self.treeType()
         self.tree.phase = int(number)*1.6
         fields.frame(self.tree)
         self.model = QFileSystemModel(self)
@@ -115,8 +116,8 @@ class Pane(QWidget):
         self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(0,self.tree.header().ResizeMode.Stretch)
         self.tree.setColumnWidth(1,94)
-        self.tree.activated.connect(lambda idx:owner.open(self.model.filePath(idx)))
-        self.tree.activatedPane.connect(lambda:owner.activate(self))
+        self.tree.activated.connect(lambda idx:self.owner.open(self.model.filePath(idx)))
+        self.tree.activatedPane.connect(lambda:self.owner.activate(self))
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.context)
         self.tree.selectionModel().selectionChanged.connect(self.stats)

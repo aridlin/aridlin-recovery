@@ -1,0 +1,52 @@
+"""Run with the extracted runtime, passing a new scratch output folder."""
+from pathlib import Path
+import sys
+import traceback
+
+out=Path(sys.argv[1]).absolute()
+out.mkdir(parents=True,exist_ok=True)
+sys.path.insert(0,str(Path.cwd()/'explorer'))
+try:
+    from app import application, FILE_STYLE, fields, Explorer, operations, local_files
+    from PyQt6.QtCore import QTimer
+    app=application()
+    app.setStyleSheet(app.styleSheet()+FILE_STYLE)
+    fields.install(app)
+    a,b=out/'From',out/'To'
+    a.mkdir()
+    b.mkdir()
+    item=a/'Grüße Łódź.txt'
+    item.write_text('verification')
+    operations.transfer([item],b)
+    operations.rename(b/item.name,b/'Reference.txt')
+    assert operations.digest(item)==operations.digest(b/'Reference.txt')
+    win=Explorer([a,b])
+    win.resize(1280,720)
+    win.show()
+    def check():
+        try:
+            assert win.active.cwd==a
+            win.grab().save(str(out/'desktop.png'))
+            win.missing()
+            assert win.active.selected()==[item]
+            win.float_selection()
+            assert win.shelf and not win.isVisible()
+            win.shelf.grab().save(str(out/'shelf.png'))
+            win.shelf.copy()
+            assert local_files(app.clipboard().mimeData())==[item]
+            win.detach()
+            assert win.partner.active.cwd==a
+            if len(app.screens())>1:
+                assert win.partner.screen()!=win.screen()
+                print('Detached across two displays', flush=True)
+            win.join()
+            assert len(win.panes)==2
+            (out/'success.txt').write_text('Copy, rename, compare, missing names, float, copy URL, detach, rejoin')
+        except Exception:
+            (out/'error.txt').write_text(traceback.format_exc())
+        app.exit(1 if (out/"error.txt").exists() else 0)
+    QTimer.singleShot(1400,check)
+    sys.exit(app.exec())
+except Exception:
+    (out/'error.txt').write_text(traceback.format_exc())
+    raise
