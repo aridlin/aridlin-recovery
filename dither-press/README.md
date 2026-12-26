@@ -1,6 +1,17 @@
 # Dither Press
 
-A desktop interface kit from Aridlin Recovery. The gallery runs on local sample values. It does not open a disk, start a service, or change any accounts.
+Dither Press is the interface language of Aridlin Recovery. Heavy display type sets the hierarchy. Thin clipped frames hold the working controls together. Small repeating patterns carry the texture from the window edges into fields, keys and meters.
+
+**[Read the visual guide and paired do’s and don’ts](GUIDE.md)** · [Qt components](components.py) · [Browser example](web/index.html) · [Colors and type](#visual-language) · [All modules](#component-map)
+
+| I want to… | Start here |
+| --- | --- |
+| Explore the suite’s controls | Run `python gallery.py`. The data stays local to the example. |
+| Build a desktop window | Copy the [first panel](#build-a-first-panel), then add controls to `window.body`. |
+| Make a repeating pattern | Run `python studio.py` or choose **Screen Lab** in the gallery. |
+| Style a website | Open [Type Proof](web/index.html) from a local copy. It works without a build step. |
+| Match the shell or editor | See [Ghostty](#terminals), [Hyprland](#printed-window-backdrops) and [Neovim](press.lua). |
+| Build a Windows Forms tool | See the [C# example](#windows-forms). |
 
 ![Dither Press component gallery](preview.png)
 
@@ -24,43 +35,117 @@ With a working Python 3.11+ and PyQt6 installation, only the last command is nee
 
 ## Build a first panel
 
-Place this example beside `gallery.py`. Qt needs an application before any widget or cached pixmap is created.
+Save this as `example.py` beside `gallery.py` and run `python example.py`. The panel updates a sample label in memory. The shell supplies the title bar, move and resize handles, print, margins and status line.
 
 ```python
-import sys
-from PyQt6.QtGui import QFontDatabase
-from PyQt6.QtWidgets import QApplication, QVBoxLayout
-from fields import PressLine, PressOutput
-from instruments import Frame, Key, Meter, art, font
+from components import PressWindow, PressPanel, PressToggle, application, run
+from fields import PressLine
+from instruments import Key
 
-app = QApplication(sys.argv)
-app.setStyle("Fusion")
-for path in art.glob("*.ttf"):
-    if QFontDatabase.addApplicationFont(str(path)) < 0:
-        raise RuntimeError(f"Unable to load {path}")
-app.setFont(font(14))
-
-window = Frame()
-window.resize(680, 440)
-layout = QVBoxLayout(window)
-layout.setContentsMargins(40, 88, 40, 84)
+app = application()
+window = PressWindow("WORKSHOP", "LABELS")
+window.resize(660, 464)
+panel = PressPanel("VOLUME LABEL")
 name = PressLine("Studio")
-name.setAccessibleName("Label")
-result = PressOutput()
-result.setReadOnly(True)
-result.setAccessibleName("Preview")
-meter = Meter()
+name.setAccessibleName("Volume label")
+name.setMaxLength(32)
+upper = PressToggle("Uppercase")
 
-def preview():
-    result.setPlainText(name.text())
-    meter.set(1)
+def apply_label():
+    value = name.text().strip() or "Untitled"
+    window.status.setText(value.upper() if upper.isChecked() else value)
 
-for widget in (name, Key("PREVIEW", preview, "play", primary=True), meter, result):
-    layout.addWidget(widget)
-name.returnPressed.connect(preview)
-window.show()
-sys.exit(app.exec())
+panel.body.addWidget(name)
+panel.body.addWidget(upper)
+panel.body.addStretch()
+panel.body.addWidget(Key("APPLY", apply_label, "verify", primary=True))
+window.body.addWidget(panel)
+name.returnPressed.connect(apply_label)
+name.setFocus()
+apply_label()
+raise SystemExit(run(app, window))
 ```
+
+Use `application()` once at startup. It loads the three bundled fonts and configures Fusion, menus and scrollbars. An existing Qt application can reuse the controls directly after loading the fonts. Keep its existing event loop. The standalone `run()` helper owns the application and releases it on exit.
+
+### Add a control or a confirmation
+
+| Component | How to use it |
+| --- | --- |
+| `PressWindow(title, section)` | Put pages in `.body`, change `.status` with `setText()` and append right-aligned details to `.footer`. Keep interactive controls below the masthead’s drag area. |
+| `PressPanel(title)` | Add a short value to `.heading` and widgets or nested layouts to `.body`. A group shares one continuous outline. |
+| `PressToggle(text, checked=False)` | Read `.isChecked()` or connect `.toggled` to a function taking a Boolean. Space changes the value. |
+| `StepSlider(name, minimum=0, maximum=8, value=4)` | Use `.valueChanged` to keep a visible number in sync. The name is exposed to assistive technology. Arrow keys move one step. |
+| `Confirm(parent, title, detail, action, icon, warning)` | Cancel starts focused. Escape rejects. Perform the action only after acceptance. |
+| `label(text, size=13, tint=mint, display=False)` | Use for plain text including user input. Set `.setWordWrap(True)` for multi-line content. |
+
+For a settings panel, insert this before `panel.body.addStretch()` in the first example.
+
+```python
+from components import StepSlider, label
+from instruments import font
+
+size = StepSlider("Type size", 12, 32, 16)
+reading = label("16 px")
+def resize_type(value):
+    name.setFont(font(value))
+    reading.setText(f"{value} px")
+
+size.valueChanged.connect(resize_type)
+resize_type(size.value())
+panel.heading.addWidget(reading)
+panel.body.addWidget(size)
+```
+
+For a consequential operation, call a confirmation from the triggering button’s slot. The caller decides what acceptance does.
+
+```python
+from components import Confirm
+
+def remove_proof(window, remove):
+    sheet = Confirm(window, "REMOVE PROOF?",
+                    "Remove “Booklet” from this queue? The original file stays in place.",
+                    "REMOVE", "delete", warning=True)
+    accepted = sheet.exec() == sheet.DialogCode.Accepted
+    sheet.deleteLater()
+    if accepted:
+        remove()
+```
+
+## Screen Lab
+
+![Pattern choices, step slider, switch and two views of a screen](studio.png)
+
+Use the arrow keys inside the six choices. Adjust coverage, change the ink or reverse paper and ink. The left grid magnifies one cell. The right area repeats it. Zoom affects only the proof.
+
+- **Copy Qt** provides the body of a PyQt6 `paintEvent`. Keep [dumbass.py](dumbass.py) on the import path.
+- **Copy CSS** provides a `.press` rule with an embedded 8 × 8 SVG. It can stand alone in a stylesheet. Sites with a restrictive image policy may need to serve the SVG as a local asset.
+- **Reset** returns to broken bars at 50% coverage with leaf ink and a 2× preview. For a fresh screenshot use `python studio.py --preview`.
+
+## Browser starter
+
+![Type Proof in a browser with editable text, face, size and reverse ink](web/preview.png)
+
+Open [web/index.html](web/index.html) locally to try the type controls and copy the resulting CSS declarations. The text area selects the output if browser clipboard access is unavailable. The example stacks its two panels below 761 px.
+
+Copy [web/press.css](web/press.css) and the [art directory](art/) with their relative paths intact. Adjust the font URLs if you move them. The stylesheet scopes the controls to a `.dp` ancestor. The working example includes a masthead, a labeled input, select, range, toggle, icon buttons and status feedback. The styles work with ordinary HTML controls.
+
+```html
+<link rel="stylesheet" href="web/press.css">
+<div class="dp">
+  <form class="panel">
+    <h2>LABEL</h2>
+    <label class="field">
+      <span class="caption">NAME</span>
+      <input class="input" name="label" value="Studio">
+    </label>
+    <label class="toggle"><input type="checkbox" name="upper">Uppercase</label>
+    <button class="key" type="reset">RESET</button>
+  </form>
+</div>
+```
+
+## Integrating the Qt files
 
 For a larger project, place the folder on the Python module search path before importing its modules. Avoid importing a second module named `fields`, `results` or `instruments` from the same search path. To distribute it as a Python package, change the sibling imports consistently to relative imports and include the font and artwork files as package data.
 
@@ -107,6 +192,8 @@ Keys sweep once on hover. The field edges respond to focus while the native Qt e
 
 | Module | Use |
 | --- | --- |
+| [components.py](components.py), [titlebar.py](titlebar.py) | Application setup, window chrome, framed groups, check boxes, sliders, text and confirmations. |
+| [studio.py](studio.py) | `ScreenChoice` radio tiles, `Proof` preview, `css_rule` and `qt_code` exporters. |
 | `instruments.py` | `Frame`, `PrintedPanel`, `Key`, `Meter`, `PressReveal`, palette, typography and vector icons |
 | `fields.py` | `PressLine`, `PressCombo` and `PressOutput` retain the corresponding native Qt APIs. Call `install(app)` once before creating widgets to add edge treatments to ordinary Qt inputs as well. |
 | `pressmenu.py` | `PressMenu(parent, title, symbol)` uses regular QAction objects. Add icons and callbacks with `addAction`, then open the menu at a global point with `exec`. |
@@ -133,10 +220,6 @@ cards = AccountTiles(
 )
 layout.addWidget(cards)
 ```
-
-## Rights and dependencies
-
-The Archivo Black and IBM Plex Mono fonts include their SIL Open Font License 1.1 notices in [archivoblack-OFL.txt](art/archivoblack-OFL.txt) and [ibmplexmono-OFL.txt](art/ibmplexmono-OFL.txt). Preserve the applicable notices when redistributing fonts. Those licenses apply to the fonts. This guide grants no additional rights to the code, artwork, name or other assets. Check the original project's permissions and the terms for your chosen PyQt6, Qt and optional Neovim installations before distributing a derivative.
 
 ## Panels and reports
 
@@ -187,3 +270,12 @@ This keeps the frame but limits animation to terminal redraws.
 ### Reduced motion
 
 Set `ARID_REDUCED_MOTION=1` before launch or use `instruments.set_reduced_motion(True)` before creating widgets. This skips new reveal sweeps, hover pulses, focus accents and platter rotation while preserving static focus and selection indicators.
+
+
+## Maintaining the kit
+
+`python3 tools/export-style.py` in the repository root refreshes the shared controls, title bar, artwork and terminal preset from the suite. Edit their originals in `live/`, `desktop/`, `art/` or the Ghostty overlay first. The kit’s own compositions, gallery and web starter live here. Run `python3 tools/export-style.py --check` and `python3 -B tests/test_dither_press.py` from the repository root. Regenerate the desktop images inside this directory with `python gallery.py --preview`, `python studio.py --preview` and `python states.py`.
+
+## Rights and dependencies
+
+The Archivo Black and IBM Plex Mono fonts include their SIL Open Font License 1.1 notices in [archivoblack-OFL.txt](art/archivoblack-OFL.txt) and [ibmplexmono-OFL.txt](art/ibmplexmono-OFL.txt). Preserve the applicable notices when redistributing fonts. Those licenses apply to the fonts. This guide grants no additional rights to the code, artwork, name or other assets. Check the original project's permissions and the terms for your chosen PyQt6, Qt and optional Neovim installations before distributing a derivative.

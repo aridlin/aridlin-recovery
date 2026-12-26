@@ -5,12 +5,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PyQt6.QtCore import Qt, QPoint
-from PyQt6.QtGui import QPainter, QFontDatabase, QColor, QIcon, QPixmap, QRegion
-from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QVBoxLayout,
+from PyQt6.QtGui import QPainter, QColor, QIcon, QPixmap, QRegion
+from PyQt6.QtWidgets import (QWidget, QLabel, QVBoxLayout,
                              QHBoxLayout, QStackedWidget, QGridLayout)
 
 from instruments import (Frame, Key, Meter, PressReveal, art, bg, cream, dark,
                          drawicon, font, leaf, line, mint, poly)
+from components import application, label, run
+from studio import Studio, NAMES
 from fields import PressLine, PressCombo, PressOutput
 from pressmenu import PressMenu
 from pressdialog import PressDialog
@@ -23,15 +25,6 @@ import dumbass
 
 PALETTE = [('bg',bg), ('dark',dark), ('line',line), ('mint',mint), ('leaf',leaf), ('cream',cream)]
 MEDIA = [('Disk','disk'), ('USB','usb'), ('Windows','win'), ('Windows USB','winusb'), ('SD card','sd')]
-PATTERNS = ['Checks', 'Bars', 'Broken bars', 'Rising', 'Falling', 'Dots']
-
-
-def label(text, size=13, tint=mint, display=False):
-    item = QLabel(text)
-    item.setTextFormat(Qt.TextFormat.PlainText)
-    item.setFont(font(size, True, display))
-    item.setStyleSheet('color:'+tint)
-    return item
 
 
 def icon(kind):
@@ -200,8 +193,13 @@ class Gallery(Frame):
         head.addWidget(label('ARIDLIN',20,cream,True))
         head.addStretch()
         head.addWidget(label('INTERFACE   /   COMPONENT GALLERY',13,leaf))
+        launch = Key('SCREEN LAB', self.open_lab, 'open', mini=True)
+        launch.setFixedWidth(148)
+        head.addSpacing(12)
+        head.addWidget(launch)
+        self.studio = None
         shell.addLayout(head)
-        shell.addSpacing(44)
+        shell.addSpacing(30)
         self.hero = Specimen()
         shell.addWidget(self.hero,2)
         shell.addSpacing(16)
@@ -236,6 +234,14 @@ class Gallery(Frame):
         self.deck.widget(0).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.deck.widget(0).setFocus()
 
+    def open_lab(self):
+        if self.studio is None:
+            self.studio = Studio()
+            self.studio.setParent(self, self.studio.windowFlags())
+        self.studio.showNormal()
+        self.studio.raise_()
+        self.studio.activateWindow()
+
     def select(self,index):
         if index != self.deck.currentIndex():
             PressReveal(self.deck)
@@ -249,7 +255,7 @@ class Gallery(Frame):
         box = column(page)
         box.setSpacing(6)
         box.addWidget(label('SCREEN PATTERN',13,leaf))
-        for i,name in enumerate(PATTERNS):
+        for i,name in enumerate(NAMES):
             row = QHBoxLayout()
             key = Key(name,lambda n=i:self.screen_pattern(n),'reload',mini=True)
             key.setFixedWidth(150)
@@ -304,24 +310,6 @@ if __name__ == '__main__':
     snapshot = '--preview' in sys.argv
     if snapshot:
         os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-    app = QApplication([])
-    app.setStyle('Fusion')
-    app.setStyleSheet('''
-        QComboBox QAbstractItemView {background:#092c1a; color:#f4f1d9; border:1px solid #86ee76;
-            selection-background-color:#86ee76; selection-color:#031c10;}
-        QScrollBar {background:#031c10; width:10px; height:10px;}
-        QScrollBar::handle {background:#216c41; min-height:20px; min-width:20px;}
-        QScrollBar::add-line, QScrollBar::sub-line {width:0; height:0;}
-    ''')
-    for path in sorted(art.glob('*.ttf')):
-        if QFontDatabase.addApplicationFont(str(path)) < 0:
-            raise RuntimeError(f'Cannot load {path}')
-    app.setFont(font(14))
-    gallery = Gallery()
-    gallery.show()
-    if snapshot:
-        app.processEvents()
-        if not gallery.grab().save(str(Path(__file__).with_name('preview.png'))):
-            raise OSError('Could not write preview.png')
-    else:
-        sys.exit(app.exec())
+    app = application()
+    preview = Path(__file__).with_name('preview.png') if snapshot else None
+    sys.exit(run(app, Gallery(), preview))

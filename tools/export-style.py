@@ -9,6 +9,7 @@ sources = [repo/'live'/name for name in (
     'instruments.py','pressdialog.py','pressmenu.py','platters.py','volumes.py',
     'press.lua','checkview.py','statusviews.py','results.py','fields.py','dumbass.py',
 )]
+sources.append(repo/'desktop'/'titlebar.py')
 for src in sources + sorted((repo/'art').glob('*')):
     if not src.is_file() or src.suffix not in ('.py','.lua','.ttf','.txt','.png','.svg'):
         continue

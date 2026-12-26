@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type proof · Dither Press</title>
+<link rel="stylesheet" href="press.css">
+<style>
+  body { margin: 0 }
+  main { width: min(1100px, 92%); margin: clamp(1.25rem, 4vw, 3rem) auto }
+  h1.display { margin-bottom: 1.5rem }
+  .mast .caption, output { margin-left: auto }
+  .row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap }
+  form { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 1.5rem }
+  .panel { min-width: 0 }
+  #proof { display: grid; grid-template-rows: auto 1fr auto auto }
+  #sample {
+    --ink: var(--cream);
+    --paper: var(--bg);
+    display: grid;
+    align-content: center;
+    min-height: 180px;
+    padding: 1rem;
+    color: var(--ink);
+    background-color: var(--paper);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  #sample.reverse { --ink: var(--bg); --paper: var(--leaf) }
+  #sample::after {
+    content: "";
+    height: 14px;
+    margin-top: 1rem;
+    background: var(--dots);
+    mask-image: linear-gradient(90deg, black, transparent);
+  }
+  #code { resize: none; font-size: .875rem }
+  @media (max-width: 760px) {
+    form { grid-template-columns: minmax(0, 1fr) }
+    .mast .caption { display: none }
+  }
+</style>
+<body class="dp">
+<header class="mast"><strong>DITHER PRESS</strong><span class="caption">WEB &nbsp; / &nbsp; TYPE</span></header>
+<main>
+  <h1 class="display">TYPE PROOF</h1>
+  <form id="settings">
+    <section class="panel">
+      <h2>01 &nbsp; / &nbsp; SET TYPE</h2>
+      <label class="field"><span class="caption">TEXT</span>
+        <input id="words" class="input" value="Night shift" maxlength="60">
+      </label>
+      <label class="field"><span class="caption">FACE</span>
+        <select id="face" class="input">
+          <option>Archivo Black</option>
+          <option>IBM Plex Mono</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="row caption">SIZE <output id="reading" for="size"></output></span>
+        <input id="size" type="range" min="12" max="96" value="64">
+      </label>
+      <label class="toggle"><input id="flip" type="checkbox">Reverse ink</label>
+      <button class="key" type="reset">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 1 0-2 7M14 9l7 3 2-7"/></svg>
+        RESET
+      </button>
+    </section>
+    <section class="panel" id="proof">
+      <h2>02 &nbsp; / &nbsp; PROOF</h2>
+      <p id="sample"></p>
+      <label class="field"><span class="caption">CSS</span>
+        <textarea class="input" id="code" readonly rows="4"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" class="key primary" id="copy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8h12v14H9zM5 16H3V2h12v3"/></svg>
+          COPY CSS
+        </button>
+        <span class="caption" role="status" id="status"></span>
+      </div>
+    </section>
+  </form>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const form = byId('settings'), sample = byId('sample'), code = byId('code');
+  const message = byId('status');
+  function fitCode() {
+    code.style.height = 'auto';
+    code.style.height = (code.scrollHeight + code.offsetHeight - code.clientHeight) + 'px';
+  }
+  window.addEventListener('resize', fitCode);
+  document.fonts.ready.then(fitCode);
+  function render() {
+    const face = byId('face').value, size = byId('size').value + 'px';
+    const display = face === 'Archivo Black';
+    const family = '"' + face + '", ' + (display ? 'sans-serif' : 'monospace');
+    const spacing = display ? '-0.045em' : 'normal';
+    sample.textContent = byId('words').value;
+    sample.classList.toggle('reverse', byId('flip').checked);
+    Object.assign(sample.style, {fontFamily: family, fontSize: size, letterSpacing: spacing});
+    byId('reading').value = size;
+    const style = getComputedStyle(sample);
+    code.value = `font: 400 ${size}/1.15 ${family};\nletter-spacing: ${spacing};\ncolor: ${style.color};\nbackground-color: ${style.backgroundColor};`;
+    fitCode();
+    message.textContent = '';
+  }
+  form.addEventListener('input', render);
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('reset', () => requestAnimationFrame(render));
+  byId('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.value);
+      message.textContent = 'Copied';
+    } catch {
+      code.focus();
+      code.select();
+      message.textContent = 'Use your copy shortcut';
+    }
+  });
+  render();
+</script>
+</body>
+</html>
