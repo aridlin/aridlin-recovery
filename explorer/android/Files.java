@@ -26,17 +26,25 @@ public final class Files extends Press {
         Uri uri;
         String name,type;
         long bytes,modified,total,free;
-        String badge;
+        String badge,description;
         boolean repo;
         boolean folder(){return DIR.equals(type);}
     }
     final ArrayList<Uri> trail=new ArrayList<>();
-    final ArrayList<Entry> entries=new ArrayList<>(), shown=new ArrayList<>();
+    ArrayList<Entry> entries=new ArrayList<>(), shown=new ArrayList<>();
+    final ExecutorService sorting=Executors.newSingleThreadExecutor();
+    Future<?> pendingSort;
+    int revision,depth;
+    boolean updating;
+    boolean backwards;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     TextView title, status, paste, action, info;
-    ListView list;
+    PickList list;
+    LinearLayout bottom,actions;
+    String folderInfo="";
+    final Map<Bundle,Set<Uri>> selections=new IdentityHashMap<>();
     EditText filter;
-    Entry clip;
+    ArrayList<Entry> clip;
     Uri clipParent;
     int order, generation;
     boolean moving, busy, loading, compact, access;
@@ -93,7 +101,7 @@ public final class Files extends Press {
         filter=input("Filter folder");
         filter.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
-            public void onTextChanged(CharSequence s,int a,int b,int c){applyFilter();}
+            public void onTextChanged(CharSequence s,int a,int b,int c){if(!updating)applyFilter();}
             public void afterTextChanged(Editable e){}
         });
         filter.setOnEditorActionListener((v,id,e)->{focusList();return true;});
@@ -101,22 +109,20 @@ public final class Files extends Press {
         filter.setVisibility(View.GONE);
         info=text("",12,MINT);
         add(shell,info,22,0);
-        list=new ListView(this);
+        list=new PickList(this);
         list.setSelector(android.R.color.transparent);
         list.setBackground(new Ink(DARK,EDGE,false));
         list.setPadding(dp(6),dp(8),dp(6),dp(8));
         list.setDivider(new android.graphics.drawable.ColorDrawable(EDGE));
         list.setDividerHeight(1);
         list.setAdapter(new Rows());
-        list.setOnItemClickListener((v,view,i,id)->open(shown.get(i)));
-        list.setOnItemLongClickListener((v,view,i,id)->{options(shown.get(i));return true;});
         list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> v,View row,int i,long id){repaint();}
             public void onNothingSelected(AdapterView<?> v){repaint();}
         });
         list.setOnFocusChangeListener((v,focus)->repaint());
         add(shell,list,0,1);
-        LinearLayout bottom=box(true);
+        bottom=box(true);
         action=key("OPEN FOLDER","folder",()->{if(here()!=null)createMenu();else if(!access)requestStorage();else pick();});
         paste=key("PASTE","copy",this::paste);
         placesButton=tool("home","Places",this::places);
@@ -127,30 +133,39 @@ public final class Files extends Press {
         fixed(bottom,searchButton);
         add(bottom,action,48,1);add(bottom,paste,48,1);
         add(shell,bottom,-2,0);
+        actions=box(true);
+        fixed(actions,tool("close","Clear selection",list::clearMarks));
+        fixed(actions,tool("check","Select all",list::all));
+        fixed(actions,tool("copy","Copy selection",()->take(list.picked(),false)));
+        fixed(actions,tool("cut","Cut selection",()->take(list.picked(),true)));
+        fixed(actions,tool("open","Share selection",this::shareSelection));
+        fixed(actions,tool("trash","Delete selection",()->remove(list.picked())));
+        actions.setGravity(Gravity.CENTER);
+        add(shell,actions,-2,0);
+        actions.setVisibility(View.GONE);
         status=text("",12,LEAF);
         add(shell,status,24,0);
         setContentView(shell);
         if(saved!=null && saved.containsKey("trail")){
             trail.addAll(saved.<Uri>getParcelableArrayList("trail"));
             order=saved.getInt("order");
-            if(saved.containsKey("clip") && !saved.getBoolean("busy")){
-                clip=new Entry();
-                clip.uri=saved.getParcelable("clip");
-                clip.name=saved.getString("name");
-                clip.type=saved.getString("type");
-                clipParent=saved.getParcelable("clipParent");
-                moving=saved.getBoolean("move");
-            }
         }else if(getIntent().getData()!=null && hasGrant(getIntent().getData()))trail.add(getIntent().getData());
         access=Shared.enabled(this);
+        Object previous=getLastNonConfigurationInstance();
+        Retained retained=previous instanceof Retained?(Retained)previous:null;
+        if(retained!=null){
+            clip=retained.clip;clipParent=retained.parent;moving=retained.move;
+            if(!access && Shared.local(clipParent))clip=null;
+        }
         if(saved!=null && saved.containsKey("tabs")){
             tabs.addAll(saved.<Bundle>getParcelableArrayList("tabs"));
+            if(retained!=null)for(int i=0;i<Math.min(tabs.size(),retained.selected.size());i++)
+                selections.put(tabs.get(i),retained.selected.get(i));
             selectTab(saved.getInt("selectedTab"));
         }else{
             tabs.add(new Bundle());refresh();
         }
-        Object retained=getLastNonConfigurationInstance();
-        if(retained instanceof TextDesk.Draft)showEditor((TextDesk.Draft)retained);
+        if(retained!=null && retained.draft!=null)showEditor(retained.draft);
         if(!access && !getPreferences(0).getBoolean("asked",false))requestStorage();
     }
     void requestStorage(){
@@ -178,7 +193,7 @@ public final class Files extends Press {
         boolean enabled=Shared.enabled(this);
         if(enabled!=access){
             access=enabled;
-            if(!access && clip!=null && Shared.local(clip.uri))clip=null;
+            if(!access && clip!=null && Shared.local(clipParent))clip=null;
             places();
         }
     }
@@ -195,19 +210,26 @@ public final class Files extends Press {
         out.putInt("selectedTab",selectedTab);
         out.putParcelableArrayList("trail",trail);
         out.putInt("order",order);
-        if(clip!=null){
-            out.putParcelable("clip",clip.uri);
-            out.putString("name",clip.name);
-            out.putString("type",clip.type);
-            out.putParcelable("clipParent",clipParent);
-            out.putBoolean("move",moving);
-            out.putBoolean("busy",busy);
-        }
     }
-    public Object onRetainNonConfigurationInstance(){return editor==null?null:editor.retain();}
+    // Binder state has a size limit. Large batches stay in memory across rotation.
+    static final class Retained {
+        ArrayList<Entry> clip;
+        Uri parent;
+        boolean move;
+        TextDesk.Draft draft;
+        final ArrayList<Set<Uri>> selected=new ArrayList<>();
+    }
+    public Object onRetainNonConfigurationInstance(){
+        Retained state=new Retained();
+        state.draft=editor==null?null:editor.retain();
+        if(!busy){state.clip=clip;state.parent=clipParent;state.move=moving;}
+        snapshot();
+        for(Bundle tab:tabs)state.selected.add(selections.get(tab));
+        return state;
+    }
     public void onDestroy(){
         if(editor!=null)editor.dismiss();
-        previews.close();worker.shutdown();super.onDestroy();
+        previews.close();sorting.shutdownNow();worker.shutdown();super.onDestroy();
     }
     void showEditor(TextDesk.Draft draft){
         if(!isDestroyed() && !isFinishing() && editor==null){
@@ -268,8 +290,18 @@ public final class Files extends Press {
         tabButton.setContentDescription("Tabs, "+(selectedTab+1)+" of "+tabs.size());
         Bundle state=restoreTab;
         restoreTab=null;
-        loading=true;
-        entries.clear();filter.setText("");
+        loading=true;list.clearMarks();
+        backwards=trail.size()<depth;depth=trail.size();
+        if(pendingSort!=null)pendingSort.cancel(true);
+        revision++;
+        entries=new ArrayList<>();shown=new ArrayList<>();
+        updating=true;
+        filter.setText(state==null?"":state.getString("query",""));
+        updating=false;
+        filter.setVisibility(filter.length()==0?View.GONE:View.VISIBLE);
+        ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
+        folderInfo="READING…";updateSelection();
+        scan(title,backwards);
         action.setText(parent==null?(access?"ADD FOLDER":"ALLOW ACCESS"):"NEW");
         title.setText(parent==null?"Places":"…");
         title.setCompoundDrawables(new Glyph(parent==null?"home":"folder",PAPER),null,null,null);
@@ -277,9 +309,11 @@ public final class Files extends Press {
         upButton.setVisibility(parent==null?View.GONE:View.VISIBLE);
         sortButton.setVisibility(parent==null?View.GONE:View.VISIBLE);
         paste.setVisibility(parent!=null && clip!=null?View.VISIBLE:View.GONE);
-        message(busy?"Working…":clip==null?"":(moving?"MOVE   /   ":"COPY   /   ")+clip.name);
+        message(busy?"Working…":clip==null?"":(moving?"MOVE   /   ":"COPY   /   ")+summary(clip));
         paste.setEnabled(clip!=null && parent!=null && !busy);
         paste.setAlpha(paste.isEnabled()?1f:.45f);
+        final String initialQuery=filter.getText().toString().toLowerCase(Locale.ROOT);
+        final int initialOrder=Objects.equals(sorted,parent)?order:-1;
         worker.execute(()->{
             try{
                 ArrayList<Entry> found=new ArrayList<>();
@@ -299,30 +333,38 @@ public final class Files extends Press {
                         catch(Exception unavailable){ /* disconnected provider */ }
                     }
                 }else{
-                    name=read(parent,false).get(0).name;
-                    found=read(parent,true);
+                    if(Shared.local(parent)){
+                        Shared.Store store=new Shared.Store(this);
+                        File folder=store.file(parent);
+                        name=store.roots.getOrDefault(folder,folder.getName());
+                        found=store.read(parent,true);
+                    }else{
+                        name=read(parent,false).get(0).name;
+                        found=read(parent,true);
+                    }
                 }
                 final ArrayList<Entry> items=found;
                 final String caption=name;
+                final int ordering=initialOrder>=0?initialOrder:caption.matches("(?i)downloads?|documents")?2:0;
+                final ArrayList<Entry> initial=matching(items,initialQuery,ordering,parent==null);
                 runOnUiThread(()->{
                     if(isDestroyed() || request!=generation)return;
-                    loading=false;entries.addAll(items);title.setText(caption);
+                    loading=false;entries=items;title.setText(caption);
                     if(parent!=null){
                         Entry location=new Entry();location.name=caption;location.type=DIR;
                         title.setCompoundDrawables(new Glyph(glyph(location),PAPER),null,null,null);
                     }
-                    if(!Objects.equals(sorted,parent)){
-                        order=caption.matches("(?i)downloads?|documents")?2:0;
-                        sorted=parent;
+                    order=ordering;sorted=parent;
+                    if(!filter.getText().toString().toLowerCase(Locale.ROOT).equals(initialQuery)){
+                        applyFilter();return;
                     }
-                    applyFilter();focusList();
+                    displayRows(initial,initialQuery);
+                    if(!filter.isFocused())focusList();
                     if(state!=null){
-                        String query=state.getString("query","");
-                        if(!query.isEmpty()){
-                            filter.setVisibility(View.VISIBLE);filter.setText(query);
-                        }
+                        list.restore(selections.get(state));
                         list.setSelectionFromTop(state.getInt("top"),state.getInt("offset"));
                     }
+                    reveal(list,backwards?1:-1);
                 });
             }catch(Exception e){
                 runOnUiThread(()->{
@@ -335,22 +377,47 @@ public final class Files extends Press {
             }
         });
     }
-    void applyFilter(){
-        if(list==null)return;
-        String query=filter.getText().toString().toLowerCase(Locale.ROOT);
-        shown.clear();
-        for(Entry item:entries)if(item.name.toLowerCase(Locale.ROOT).contains(query))shown.add(item);
-        if(here()!=null)shown.sort((a,b)->{
-
-            if(order!=2 && a.folder()!=b.folder())return a.folder()?-1:1;
-            return order==1?Long.compare(b.bytes,a.bytes):order==2?Long.compare(b.modified,a.modified):
+    void applyFilter(){orderAndFilter(null);}
+    void orderAndFilter(Runnable after){
+        if(list==null || loading)return;
+        final int request=++revision;
+        final int sort=order;
+        final boolean places=here()==null;
+        final ArrayList<Entry> source=entries;
+        final String query=filter.getText().toString().toLowerCase(Locale.ROOT);
+        if(pendingSort!=null)pendingSort.cancel(true);
+        pendingSort=sorting.submit(()->{
+            ArrayList<Entry> result=matching(source,query,sort,places);
+            if(result==null)return;
+            runOnUiThread(()->{
+                if(request!=revision || isDestroyed())return;
+                displayRows(result,query);
+                if(after!=null)after.run();
+            });
+        });
+    }
+    ArrayList<Entry> matching(ArrayList<Entry> source,String query,int sort,boolean places){
+        ArrayList<Entry> result=new ArrayList<>(source.size());
+        for(Entry item:source){
+            if(Thread.currentThread().isInterrupted())return null;
+            if(query.isEmpty() || item.name.toLowerCase(Locale.ROOT).contains(query))result.add(item);
+        }
+        if(!places)result.sort((a,b)->{
+            if(sort!=2 && a.folder()!=b.folder())return a.folder()?-1:1;
+            return sort==1?Long.compare(b.bytes,a.bytes):sort==2?Long.compare(b.modified,a.modified):
                 a.name.compareToIgnoreCase(b.name);
         });
+        return result;
+    }
+    void displayRows(ArrayList<Entry> result,String query){
+        Set<Uri> kept=list.identities();
+        shown=result;
         ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
-        info.setText(loading?"READING…":shown.isEmpty()?(query.isEmpty()?(here()==null?
+        folderInfo=loading?"READING…":shown.isEmpty()?(query.isEmpty()?(here()==null?
             "ALLOW STORAGE OR ADD A FOLDER":"EMPTY FOLDER"):"NO MATCHES"):
             here()==null?"STORAGE   /   "+shown.size()+" LOCATIONS":
-            shown.size()+" ITEMS   /   "+new String[]{"NAME ↑","SIZE ↓","MODIFIED ↓"}[order]);
+            shown.size()+" ITEMS   /   "+new String[]{"NAME ↑","SIZE ↓","MODIFIED ↓"}[order];
+        list.restore(kept);updateSelection();
     }
     void find(){
         filter.setVisibility(View.VISIBLE);
@@ -373,7 +440,7 @@ public final class Files extends Press {
     }
     void places(){trail.clear();refresh();}
     void up(){if(!trail.isEmpty()){trail.remove(trail.size()-1);refresh();}}
-    public void onBackPressed(){if(filter.getVisibility()==View.VISIBLE){filter.setText("");focusList();}else if(here()!=null)up();else super.onBackPressed();}
+    public void onBackPressed(){if(list.active()){list.clearMarks();return;}if(filter.getVisibility()==View.VISIBLE){filter.setText("");focusList();}else if(here()!=null)up();else super.onBackPressed();}
     void open(Entry e){
         if(e.folder()){
             if(here()==null && e.badge!=null){
@@ -388,6 +455,7 @@ public final class Files extends Press {
             }
             trail.add(e.uri);refresh();return;
         }
+        if(e.name.toLowerCase(Locale.ROOT).endsWith(".apk")){external(e);return;}
         if((e.type!=null && e.type.startsWith("text/")) ||
             e.name.matches("(?i).*\\.(md|txt|log|ini|conf|yaml|yml|json|xml|csv|java|py|js|css|toml|sh|kt|c|cpp|h|hpp|ts|jsx|tsx|go|rs|rb|lua|sql|cs|php|dart|gradle|vim|ps1)$")){
             edit(e);return;
@@ -395,8 +463,21 @@ public final class Files extends Press {
         external(e);
     }
     void external(Entry e){
-        try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(e.uri,e.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
-        catch(RuntimeException ex){error(ex);}
+        String type=e.type;
+        boolean apk=e.name.toLowerCase(Locale.ROOT).endsWith(".apk");
+        if(apk || type==null || type.isEmpty() || "application/octet-stream".equals(type))type=Shared.mime(e.name);
+        Intent open=new Intent(Intent.ACTION_VIEW).setDataAndType(e.uri,type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        open.setClipData(ClipData.newRawUri(e.name,e.uri));
+        try{
+            if("application/octet-stream".equals(type)){
+                startActivity(Intent.createChooser(open.setDataAndType(e.uri,"*/*"),e.name));
+            }else startActivity(open);
+        }catch(ActivityNotFoundException missing){
+            if(apk){error(new IOException("No package installer is available on this device."));return;}
+            try{startActivity(Intent.createChooser(open.setDataAndType(e.uri,"*/*"),e.name));}
+            catch(RuntimeException failure){error(failure);}
+        }catch(RuntimeException failure){error(failure);}
     }
     void share(Entry e){
         Intent i=new Intent(Intent.ACTION_SEND).setType(e.type).putExtra(Intent.EXTRA_STREAM,e.uri)
@@ -407,6 +488,7 @@ public final class Files extends Press {
     void menu(){
         Sheet s=new Sheet("WORKSPACE");
         s.action(access?"STORAGE ACCESS":"ALLOW ALL FILES","folder",this::requestStorage);
+        if(here()!=null)s.action("SELECT ALL    Ctrl+A","check",list::all);
         s.action("FILTER     Ctrl+F","sort",this::find);
         s.action("PLACES     Ctrl+P","folder",this::places);
         if(here()!=null)s.action("SORT BY","sort",this::sortMenu);
@@ -425,7 +507,7 @@ public final class Files extends Press {
     }
     void help(){
         Sheet s=new Sheet("SHORTCUTS");
-        for(String row:new String[]{"J / K    Select next / previous","H / L    Up / open","Space    Actions","Ctrl+K   Menu","Ctrl+P   Places","Ctrl+F   Filter","Ctrl+O   Choose folder","Ctrl+N   New item","Ctrl+T / W   New / close tab","Ctrl+Tab   Switch tab","Ctrl+C / X / V   Copy / cut / paste","F2       Rename","F4       Edit text","Del      Delete","F5       Refresh"}){
+        for(String row:new String[]{"J / K    Next / previous","Shift + ↑ / ↓   Extend range","Ctrl + ↑ / ↓    Move cursor","Ctrl+Space    Toggle item","Ctrl+A   Select all","Esc   Clear selection","H / L    Up / open","Space    Actions","Ctrl+K   Menu","Ctrl+P   Places","Ctrl+F   Filter","Ctrl+O   Choose folder","Ctrl+N   New item","Ctrl+T / W   New / close tab","Ctrl+Tab   Switch tab","Ctrl+C / X / V   Copy / cut / paste","F2       Rename","F4       Edit text","Del      Delete","F5       Refresh"}){
             s.addText(text(row,13,CREAM));
         }
         s.action("BACK","up",()->{});s.show();
@@ -448,6 +530,7 @@ public final class Files extends Press {
             tab.putInt("sort",e.name.matches("(?i)downloads?|documents")?2:0);
             tabs.add(tab);selectTab(tabs.size()-1);
         });
+        s.action("SELECT","check",()->list.toggle(shown.indexOf(e)));
         s.action("COPY","copy",()->take(e,false));
         s.action("CUT","file",()->take(e,true));
         s.action("RENAME","sort",()->name(e,false));
@@ -502,23 +585,69 @@ public final class Files extends Press {
         edit.setOnEditorActionListener((v,k,event)->{s.dialog.dismiss();submit.run();return true;});
         s.show();edit.requestFocus();
     }
-    void remove(Entry e){
-        if(here()==null)return;
+    String summary(List<Entry> files){return files.size()==1?files.get(0).name:files.size()+" items";}
+    void updateSelection(){
+        boolean selected=list.active();
+        bottom.setVisibility(selected?View.GONE:View.VISIBLE);
+        boolean changed=selected!=(actions.getVisibility()==View.VISIBLE);
+        actions.setVisibility(selected?View.VISIBLE:View.GONE);
+        if(changed)reveal(selected?actions:bottom,1);
+        info.setText(selected?list.marks.cardinality()+" / "+shown.size()+" SELECTED":folderInfo);
+        info.setTextColor(selected?LEAF:MINT);
+    }
+    void shareSelection(){
+        List<Entry> files=list.picked();
+        if(files.isEmpty())return;
+        ArrayList<Uri> streams=new ArrayList<>();
+        ClipData data=null;
+        String type=files.get(0).type;
+        for(Entry item:files){
+            if(item.folder()){message("Select files only to share.");return;}
+            if(!Objects.equals(type,item.type))type="*/*";
+            streams.add(item.uri);
+            if(data==null)data=ClipData.newRawUri("Files",item.uri);
+            else data.addItem(new ClipData.Item(item.uri));
+        }
+        if(files.size()==1){share(files.get(0));return;}
+        Intent intent=new Intent(Intent.ACTION_SEND_MULTIPLE).setType(type)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM,streams).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(data);
+        try{startActivity(Intent.createChooser(intent,summary(files)));}
+        catch(RuntimeException e){error(e);}
+    }
+    void remove(Entry e){remove(Collections.singletonList(e));}
+    void remove(List<Entry> files){
+        if(here()==null || files.isEmpty() || busy)return;
         Sheet s=new Sheet("PERMANENT DELETE");
-        TextView t=text(e.name,15,RED);s.addText(t);
-        if(e.folder())s.addText(text("Includes everything inside.",13,CREAM));
+        s.addText(text(summary(files),15,RED));
+        if(files.size()>1){
+            for(int i=0;i<Math.min(5,files.size());i++)s.addText(text(files.get(i).name,13,CREAM));
+            if(files.size()>5)s.addText(text("+"+(files.size()-5)+" more",13,MINT));
+        }
+        if(files.stream().anyMatch(Entry::folder))s.addText(text("Includes everything inside.",13,CREAM));
         s.action("CANCEL","up",()->{});
         s.action("DELETE","trash",()->task(()->{
-            if(Shared.local(e.uri))new Shared.Store(this).remove(e.uri);
-            else if(!DocumentsContract.deleteDocument(resolver,e.uri))throw new IOException("Delete failed.");
-            return "Deleted";
+            int done=0;
+            for(Entry item:files){
+                try{
+                    if(Shared.local(item.uri))new Shared.Store(this).remove(item.uri);
+                    else if(!DocumentsContract.deleteDocument(resolver,item.uri))throw new IOException("Delete failed.");
+                    done++;
+                }catch(Exception e){throw partial(done,files,item,e);}
+            }
+            return "Deleted   /   "+done;
         }));
         s.show();
     }
-    void take(Entry item,boolean move){
-        if(here()==null || busy)return;
-        clipParent=here();clip=item;moving=move;
-        message((move?"CUT    /    ":"COPY    /    ")+item.name);
+    IOException partial(int done,List<Entry> files,Entry item,Exception e){
+        return new IOException(done+" of "+files.size()+" complete. Stopped at "+item.name+" — "+e.getMessage(),e);
+    }
+    void take(Entry item,boolean move){take(Collections.singletonList(item),move);}
+    void take(List<Entry> files,boolean move){
+        if(here()==null || busy || files.isEmpty())return;
+        clipParent=here();clip=new ArrayList<>(files);moving=move;
+        list.clearMarks();
+        message((move?"CUT    /    ":"COPY    /    ")+summary(clip));
         paste.setVisibility(View.VISIBLE);paste.setEnabled(true);paste.setAlpha(1f);
     }
     Uri create(Uri parent,String type,String name)throws IOException{
@@ -534,32 +663,44 @@ public final class Files extends Press {
         for(Entry item:read(dir,true))if(item.name.equals(name))throw new IOException("Name already in use: "+name);
     }
     void paste(){
-        final Uri dest=here(), parent=clipParent;
-        final Entry item=clip;
+        final Uri dest=here(),parent=clipParent;
+        final ArrayList<Entry> files=clip;
         final boolean move=moving;
-        if(item==null || dest==null || busy)return;
+        if(files==null || dest==null || busy)return;
         task(()->{
-            checkName(dest,item.name);
-            boolean same=item.uri.getAuthority().equals(dest.getAuthority());
-            if(item.folder() && same){
-                boolean inside;
-                if(Shared.local(dest)){
-                    Shared.Store store=new Shared.Store(this);
-                    inside=store.file(dest).toPath().startsWith(store.file(item.uri).toPath());
-                }else inside=identity(item.uri).equals(identity(dest)) ||
-                    DocumentsContract.isChildDocument(resolver,item.uri,dest);
-                if(inside)throw new IOException("Choose a folder outside the source.");
+            boolean same=parent.getAuthority().equals(dest.getAuthority());
+            if(move && !same)throw new IOException("Use Copy between providers.");
+            // Resolve every top-level conflict before the first write.
+            Shared.Store local=Shared.local(dest)?new Shared.Store(this):null;
+            Set<String> names=new HashSet<>();
+            if(local==null)for(Entry existing:read(dest,true))names.add(existing.name);
+            for(Entry item:files){
+                if(!names.add(item.name))throw new IOException("Name already in use: "+item.name);
+                if(local!=null)local.child(dest,item.name);
+                if(item.folder() && same){
+                    boolean inside=local!=null?local.file(dest).toPath().startsWith(local.file(item.uri).toPath()):
+                        identity(item.uri).equals(identity(dest)) || DocumentsContract.isChildDocument(resolver,item.uri,dest);
+                    if(inside)throw new IOException("Choose a folder outside the source.");
+                }
             }
-            if(move){
-                if(!same)throw new IOException("Use Copy between providers.");
-                if(Shared.local(dest))new Shared.Store(this).move(item.uri,dest,item.name);
-                else if(DocumentsContract.moveDocument(resolver,item.uri,parent,dest)==null)
-                    throw new IOException("Move unavailable. Use Copy instead.");
-                runOnUiThread(()->clip=null);
-                return "Moved";
+            int done=0;
+            for(Entry item:files){
+                try{
+                    if(!move)copy(item,dest,new HashSet<>());
+                    else if(local!=null)local.move(item.uri,dest,item.name);
+                    else if(DocumentsContract.moveDocument(resolver,item.uri,parent,dest)==null)
+                        throw new IOException("Move unavailable. Use Copy instead.");
+                    done++;
+                }catch(Exception e){
+                    final int completed=done;
+                    if(move)runOnUiThread(()->{
+                        if(clip==files)clip=new ArrayList<>(files.subList(completed,files.size()));
+                    });
+                    throw partial(done,files,item,e);
+                }
             }
-            copy(item,dest,new HashSet<>());
-            return "Copied and verified";
+            if(move)runOnUiThread(()->{if(clip==files)clip=null;});
+            return (move?"Moved":"Copied and verified")+"   /   "+done;
         });
     }
     void copy(Entry item,Uri dest,Set<String> visited)throws Exception{
@@ -613,9 +754,13 @@ public final class Files extends Press {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(event.getAction()!=KeyEvent.ACTION_DOWN || list==null)return super.dispatchKeyEvent(event);
-        int k=event.getKeyCode(), pos=list.getSelectedItemPosition();
+        int k=event.getKeyCode(), pos=list.position();
         Entry file=pos<0 || pos>=shown.size()?null:shown.get(pos);
         if(k==KeyEvent.KEYCODE_F1){help();return true;}
+        if((k==KeyEvent.KEYCODE_ESCAPE || k==KeyEvent.KEYCODE_BACK) && list.active()){
+            list.clearMarks();return true;
+        }
+        if(!filter.isFocused() && list.key(event))return true;
         if(k==KeyEvent.KEYCODE_ESCAPE){filter.setText("");focusList();return true;}
         if(event.isCtrlPressed()){
             if(k==KeyEvent.KEYCODE_F){find();return true;}
@@ -623,21 +768,29 @@ public final class Files extends Press {
             if(k==KeyEvent.KEYCODE_P){places();return true;}
             if(k==KeyEvent.KEYCODE_T){newTab();return true;}
             if(k==KeyEvent.KEYCODE_W){closeTab();return true;}
+            if(!filter.isFocused() && (k==KeyEvent.KEYCODE_DPAD_LEFT || k==KeyEvent.KEYCODE_DPAD_RIGHT)){
+                if(tabs.size()>1)switchTab((selectedTab+(k==KeyEvent.KEYCODE_DPAD_LEFT?-1:1)+tabs.size())%tabs.size());
+                return true;
+            }
             if(k==KeyEvent.KEYCODE_TAB){switchTab((selectedTab+(event.isShiftPressed()?-1:1)+tabs.size())%tabs.size());return true;}
             if(k==KeyEvent.KEYCODE_O){pick();return true;}
             if(k==KeyEvent.KEYCODE_N){createMenu();return true;}
             if(!filter.isFocused()){
                 if(k==KeyEvent.KEYCODE_V){paste();return true;}
-                if(file!=null && (k==KeyEvent.KEYCODE_C || k==KeyEvent.KEYCODE_X)){take(file,k==KeyEvent.KEYCODE_X);return true;}
+                if(k==KeyEvent.KEYCODE_C || k==KeyEvent.KEYCODE_X){
+                    if(list.active())take(list.picked(),k==KeyEvent.KEYCODE_X);
+                    else if(file!=null)take(file,k==KeyEvent.KEYCODE_X);
+                    return true;
+                }
             }
         }
         if(k==KeyEvent.KEYCODE_F5){refresh();return true;}
         if(!filter.isFocused() && !event.isCtrlPressed()){
             if(k==KeyEvent.KEYCODE_SLASH){find();return true;}
             if(k==KeyEvent.KEYCODE_H || k==KeyEvent.KEYCODE_DPAD_LEFT || k==KeyEvent.KEYCODE_DEL){up();return true;}
-            if(k==KeyEvent.KEYCODE_J || k==KeyEvent.KEYCODE_K){
-                list.requestFocus();
-                if(!shown.isEmpty())list.setSelection(Math.max(0,Math.min(shown.size()-1,pos+(k==KeyEvent.KEYCODE_J?1:-1))));
+            if(list.active() && k==KeyEvent.KEYCODE_FORWARD_DEL){remove(list.picked());return true;}
+            if(file!=null && list.hasFocus() && (k==KeyEvent.KEYCODE_ENTER || k==KeyEvent.KEYCODE_DPAD_CENTER)){
+                if(list.active())list.toggle(pos);else open(file);
                 return true;
             }
             if(file!=null && list.hasFocus()){
@@ -660,6 +813,7 @@ public final class Files extends Press {
     void snapshot(){
         if(loading && tabs.get(selectedTab).containsKey("path") && Objects.equals(tabs.get(selectedTab).getParcelableArrayList("path"),trail))return;
         Bundle tab=tabs.get(selectedTab);
+        selections.put(tab,list.identities());
         tab.putParcelableArrayList("path",new ArrayList<>(trail));
         tab.putInt("sort",order);
         tab.putString("query",filter.getText().toString());
@@ -688,7 +842,7 @@ public final class Files extends Press {
     }
     void closeTab(){
         if(tabs.size()<2)return;
-        tabs.remove(selectedTab);
+        selections.remove(tabs.remove(selectedTab));
         selectTab(Math.min(selectedTab,tabs.size()-1));
     }
     void tabMenu(){
@@ -713,8 +867,10 @@ public final class Files extends Press {
         return t;
     }
     void fixed(LinearLayout row,View v){
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(48),dp(48));
-        if(row.getChildCount()>0)lp.leftMargin=dp(6);
+        boolean narrow=row==actions && getResources().getConfiguration().screenWidthDp<350;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(narrow?0:dp(48),dp(48),narrow?1:0);
+        if(narrow)v.setPadding(dp(11),0,0,0);
+        if(row.getChildCount()>0)lp.leftMargin=dp(narrow?2:6);
         row.addView(v,lp);
     }
     String size(long n){return android.text.format.Formatter.formatShortFileSize(this,n);}
@@ -727,6 +883,7 @@ public final class Files extends Press {
     }
     String glyph(Entry e){
         if(e.repo)return "code";
+        if(Shared.APK.equals(e.type))return "package";
         if(e.folder()){
             switch(e.name.toLowerCase(Locale.ROOT)){
             case "downloads":case "download":return "download";
@@ -784,7 +941,7 @@ public final class Files extends Press {
         Sheet s=new Sheet("SORT BY");
         String[] names={"NAME    A–Z","SIZE    LARGEST FIRST","DATE    NEWEST FIRST"};
         for(int i=0;i<names.length;i++){
-            int n=i;s.action(names[i],n==order?"check":"sort",()->{order=n;applyFilter();focusList();});
+            int n=i;s.action(names[i],n==order?"check":"sort",()->{order=n;orderAndFilter(()->{focusList();reveal(list,-1);});});
         }
         s.show();
     }
@@ -825,6 +982,8 @@ public final class Files extends Press {
         final TextView name=text("",15,CREAM),meta=text("",11,MINT),more=text("•••",15,LEAF);
         final Drive gauge=new Drive();
         Entry file;
+        final Ink tile=new Ink(0xff06311c,EDGE,false),disk=new Ink(PAPER,PAPER,false);
+        int lastHighlight=-1;
         Cell(){
             super(Files.this);
             setPadding(dp(9),0,0,0);setGravity(Gravity.CENTER_VERTICAL);
@@ -833,25 +992,32 @@ public final class Files extends Press {
             body.setPadding(dp(6),dp(8),0,dp(8));
             body.addView(name);body.addView(meta);
             Files.this.add(body,gauge,7,0);Files.this.add(this,body,-2,1);
-            more.setGravity(Gravity.CENTER);more.setOnClickListener(v->options(file));more.setFocusable(false);
+            more.setGravity(Gravity.CENTER);more.setOnClickListener(v->{if(list.active())list.toggle(shown.indexOf(file));else options(file);});more.setFocusable(false);
             fixed(this,more);
-            art.setOnClickListener(v->details(file));art.setFocusable(false);
+            art.setOnLongClickListener(v->{
+                if(here()==null)options(file);else list.begin(shown.indexOf(file));
+                return true;
+            });
+            art.setOnClickListener(v->{if(list.active())list.toggle(shown.indexOf(file));else details(file);});art.setFocusable(false);
         }
         void bind(Entry e,int i){
-            file=e;
+            file=e;lastHighlight=-1;
             boolean drive=e.total>0;
             boolean small=dense && !drive;
             setMinimumHeight(dp(drive?100:small?50:68));
             name.setText(e.name);
             name.setTypeface(drive?display:bold);name.setTextSize(drive?18:14);
             meta.setTextColor(drive?PAPER:MINT);name.setTextColor(drive?PAPER:CREAM);more.setTextColor(drive?PAPER:LEAF);
-            String date=date(e);
-            meta.setText(drive?size(e.free)+" FREE  /  "+size(e.total):e.badge!=null?e.badge:
-                kind(e)+(e.folder()?"":"  /  "+size(e.bytes))+(date.isEmpty()?"":"  /  "+date));
+            if(e.description==null){
+                String stamp=date(e);
+                e.description=drive?size(e.free)+" FREE  /  "+size(e.total):e.badge!=null?e.badge:
+                    kind(e)+(e.folder()?"":"  /  "+size(e.bytes))+(stamp.isEmpty()?"":"  /  "+stamp);
+            }
+            meta.setText(e.description);
             meta.setVisibility(small?GONE:VISIBLE);
             gauge.entry=e;gauge.setVisibility(drive?VISIBLE:GONE);gauge.invalidate();
             art.setContentDescription("Details for "+e.name);
-            art.setBackground(new Ink(drive?PAPER:0xff06311c,drive?PAPER:EDGE,false));
+            art.setBackground(drive?disk:tile);
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setPadding(dp(10),dp(10),dp(10),dp(10));
             art.setImageDrawable(new Glyph(drive?"drive":glyph(e),LEAF));
@@ -862,9 +1028,19 @@ public final class Files extends Press {
             highlight(i);
         }
         void highlight(int i){
-            boolean selected=list.hasFocus() && list.getSelectedItemPosition()==i;
+            boolean checked=list.marks.get(i);
+            boolean selected=list.hasFocus() && list.position()==i;
+            int style=(checked?1:0)|(selected?2:0)|(list.active()?4:0)|(list.cursor>=0?8:0);
+            if(lastHighlight==style)return;
+            lastHighlight=style;
+            more.setText(list.active()?(checked?"[✓]":"[ ]"):"•••");
+            more.setContentDescription(list.active()?(checked?"Deselect ":"Select ")+file.name:"Actions for "+file.name);
+            name.setTextColor(file.total>0?PAPER:checked?LEAF:CREAM);
+            setActivated(checked);
             if(file.total>0)setBackground(new Ink(selected?CREAM:LEAF,LEAF,false));
-            else setBackgroundColor(selected?0xff155835:Color.TRANSPARENT);
+            else setBackgroundColor(checked?0xff155835:selected?0xff10452a:Color.TRANSPARENT);
+            if(file.total==0 && selected && (list.active() || list.cursor>=0))
+                setBackground(new Ink(checked?0xff155835:0xff10452a,LEAF,false));
         }
     }
     final class Rows extends BaseAdapter {

@@ -20,6 +20,71 @@ class Press extends Activity {
         bold=Typeface.createFromAsset(getAssets(),"plex_bold.ttf");
         display=Typeface.createFromAsset(getAssets(),"archivo_black.ttf");
     }
+    // One period of the stepped print screen, shared by every button and sweep.
+    final Map<Integer,BitmapShader> screens=new HashMap<>();
+    BitmapShader screen(int color){
+        BitmapShader hit=screens.get(color);
+        if(hit!=null)return hit;
+        int step=Math.max(1,dp(1)),width=dp(138);
+        Bitmap strip=Bitmap.createBitmap(width,8*step,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(strip);
+        Paint paint=new Paint();
+        paint.setColor(color);
+        int[] band={0,4,2,6,1,5,3,7};
+        for(int x=0;x<width;x+=step){
+            paint.setAlpha(x<dp(15)?180:65);
+            for(int y=0;y<8*step;y+=step)
+                if(band[((x+y)/step)&7]<6-x*7/width)c.drawRect(x,y,x+step,y+step,paint);
+        }
+        BitmapShader result=new BitmapShader(strip,Shader.TileMode.CLAMP,Shader.TileMode.REPEAT);
+        screens.put(color,result);
+        return result;
+    }
+    void reveal(View target,int direction){
+        target.animate().cancel();
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled()){
+            target.setTranslationY(0);target.setAlpha(1f);return;
+        }
+        target.setTranslationY(direction*dp(12));
+        target.setAlpha(.65f);
+        target.animate().translationY(0).alpha(1f).setDuration(155)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f)).start();
+    }
+    void scan(View target,boolean reverse){
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        if(target.getWidth()==0){target.post(()->{if(target.getWidth()>0)scan(target,reverse);});return;}
+        class Sweep extends Drawable {
+            final Paint paint=new Paint();
+            float t;
+            public void draw(Canvas c){
+                int width=getBounds().width(),height=getBounds().height();
+                float x=(width+dp(138))*t;
+                c.save();
+                c.clipRect(0,0,width,height);
+                if(reverse){c.translate(width,0);c.scale(-1,1);}
+                c.translate(x,0);
+                c.skew(-.28f,0);c.scale(-1,1);
+                paint.setShader(screen(PAPER));paint.setAlpha(190);
+                c.drawRect(0,0,dp(138),height,paint);
+                paint.setShader(null);paint.setColor(CREAM);
+                c.drawRect(0,0,dp(2),height,paint);
+                c.restore();
+            }
+            public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+            public void setAlpha(int a){}
+            public void setColorFilter(ColorFilter f){}
+        }
+        Sweep stripe=new Sweep();
+        stripe.setBounds(0,0,target.getWidth(),target.getHeight());
+        target.getOverlay().add(stripe);
+        android.animation.ValueAnimator animator=android.animation.ValueAnimator.ofFloat(0,1);
+        animator.setDuration(235);
+        animator.addUpdateListener(a->{stripe.t=(float)a.getAnimatedValue();stripe.invalidateSelf();});
+        animator.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){target.getOverlay().remove(stripe);}
+        });
+        animator.start();
+    }
     class Ink extends Drawable {
         final int fill, line;
         final boolean print;
@@ -53,15 +118,13 @@ class Press extends Activity {
                     }
                 }
             }else if(print) {
-                int step=Math.max(1,dp(1));
-                int[] band={0,4,2,6,1,5,3,7};
-                for(int x=0;x<Math.min(w/2,dp(138));x+=step) {
-                    for(int y=0;y<h;y+=step) {
-                        if(band[((x+y)/step)&7] < 6-x*7/Math.min(w/2+1,dp(138))) {
-                            brush.setAlpha(x<dp(15)?180:65);
-                            canvas.drawRect(w-x-step,y,w-x,y+step,brush);
-                        }
-                    }
+                int width=Math.min(w/2,dp(138));
+                if(width>0){
+                    canvas.translate(w,0);
+                    canvas.scale(-width/(float)dp(138),1);
+                    brush.setShader(screen(fill==LEAF?PAPER:LEAF));
+                    canvas.drawRect(0,0,dp(138),h,brush);
+                    brush.setShader(null);
                 }
             }
             canvas.restore();
@@ -82,6 +145,9 @@ class Press extends Activity {
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);
             switch(type) {
+            case "close":c.drawLines(new float[]{4,4,20,20,20,4,4,20},p);break;
+            case "cut":c.drawCircle(5,17,3,p);c.drawCircle(19,17,3,p);c.drawLines(new float[]{7,15,20,3,17,15,4,3},p);break;
+            case "package":c.drawLines(new float[]{2,7,12,2,12,2,22,7,22,7,22,17,22,17,12,22,12,22,2,17,2,17,2,7,2,7,12,12,12,12,22,7,12,12,12,22,7,5,17,10},p);break;
             case "search":c.drawCircle(10,10,7,p);c.drawLine(15,15,22,22,p);break;
             case "pin":c.drawLines(new float[]{8,4,16,4,9,4,8,12,15,4,16,12,8,12,5,15,16,12,19,15,5,15,19,15,12,15,12,22},p);break;
             case "download":c.drawLines(new float[]{12,2,12,16,5,9,12,16,12,16,19,9,3,20,21,20},p);break;
@@ -142,6 +208,14 @@ class Press extends Activity {
         t.setCompoundDrawablePadding(dp(7));
         t.setGravity(Gravity.CENTER);
         t.setFocusable(true);
+        t.setOnTouchListener((v,event)->{
+            int a=event.getActionMasked();
+            if(a==MotionEvent.ACTION_DOWN || a==MotionEvent.ACTION_UP || a==MotionEvent.ACTION_CANCEL){
+                float scale=a==MotionEvent.ACTION_DOWN?.955f:1f;
+                v.animate().scaleX(scale).scaleY(scale).setDuration(scale<1?55:110).start();
+            }
+            return false;
+        });
         t.setOnClickListener(v->action.run());
         t.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info){
@@ -176,6 +250,7 @@ class Press extends Activity {
         }
         void show(){
             dialog.show();
+            reveal(body,1);
             dialog.getWindow().setLayout(Math.min(dp(448),getResources().getDisplayMetrics().widthPixels-dp(24)),-2);
         }
     }

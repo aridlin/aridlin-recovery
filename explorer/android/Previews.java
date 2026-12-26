@@ -20,22 +20,35 @@ final class Previews {
     final ThreadPoolExecutor pool=new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,
         new LinkedBlockingQueue<>(64),new ThreadPoolExecutor.DiscardOldestPolicy());
     Previews(ContentResolver r){resolver=r;}
+    static final class Request {
+        volatile boolean cancelled;
+    }
     void close(){pool.shutdownNow();cache.evictAll();}
     void bind(ImageView target,Files.Entry entry,int edge){
         String type=entry.type;
+        Object old=target.getTag();
+        if(old instanceof Request)((Request)old).cancelled=true;
+        target.animate().cancel();
+        target.setAlpha(1f);
         target.setTag(null);
         if(type==null || !(type.startsWith("image/") || type.startsWith("video/") || type.equals("application/pdf")))return;
         String id=entry.uri+"|"+entry.modified+"|"+entry.bytes+"|"+edge;
-        target.setTag(id);
+        Request request=new Request();
+        target.setTag(request);
         Bitmap hit=cache.get(id);
         if(hit!=null){show(target,hit);return;}
         pool.execute(()->{
-            if(Thread.interrupted())return;
+            if(request.cancelled || Thread.interrupted())return;
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             try{
                 Bitmap bitmap=read(entry,edge);
                 if(bitmap==null || pool.isShutdown())return;
                 cache.put(id,bitmap);
-                target.post(()->{if(id.equals(target.getTag()))show(target,bitmap);});
+                target.post(()->{
+                    if(target.getTag()!=request)return;
+                    show(target,bitmap);
+                    target.setAlpha(.55f);target.animate().alpha(1f).setDuration(105).start();
+                });
             }catch(Exception unavailable){ /* Keep the type icon. */ }
         });
     }

@@ -162,7 +162,9 @@ class Pane(QWidget):
             self.volume += f'   /   {vol.bytesTotal()/2**30:.1f} GiB'
             self.capacity.set(1-vol.bytesAvailable()/vol.bytesTotal())
         self.strip.setVolume(vol)
-        self.info.setText(f'{len(self.selected()):02} SELECTED    /    {mode}    ')
+        # Counting selected ranges avoids building thousands of Path objects while dragging.
+        count=sum(part.height() for part in self.tree.selectionModel().selection() if part.left()==0)
+        self.info.setText(f'{count:02} SELECTED    /    {mode}    ')
 
     def go(self, path, remember=True):
         target = Path(os.path.abspath(self.cwd/path))

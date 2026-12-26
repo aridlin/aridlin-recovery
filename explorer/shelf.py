@@ -1,8 +1,8 @@
 """A temporary drag source, never a staging directory."""
 from pathlib import Path
 
-from PyQt6.QtCore import QMimeData, Qt, QUrl
-from PyQt6.QtGui import QCursor, QDrag, QShortcut, QKeySequence
+from PyQt6.QtCore import QMimeData, Qt, QUrl, QItemSelection, QItemSelectionModel, QPoint, QTimer
+from PyQt6.QtGui import QColor, QPainter, QPen, QCursor, QDrag, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from components import label
 from navigation import destination, FOLDER_MIME
@@ -10,6 +10,9 @@ from fileview import Tree, icon
 from instruments import Key, bg, cream, leaf, line
 
 Mouse = Qt.MouseButton
+Mods = Qt.KeyboardModifier
+Keys = Qt.Key
+Flags = QItemSelectionModel.SelectionFlag
 
 
 def payload(paths):
@@ -32,20 +35,226 @@ def drag(widget, paths):
 
 
 class ExplorerTree(Tree):
-    def mousePressEvent(self, event):
-        if event.button() == Mouse.MiddleButton:
+    def __init__(self):
+        super().__init__()
+        self.setSelectionBehavior(self.SelectionBehavior.SelectRows)
+        self.pending_all=False
+        self.edge=QTimer(self)
+        self.edge.setInterval(55)
+        self.edge.timeout.connect(self.scroll_drag)
+        self.anchor=self.extent=-1
+        self.base=None
+        self.origin=None
+        self.sweeping=False
+
+    def reset_gesture(self):
+        self.origin=None
+        self.sweeping=False
+        self.edge.stop()
+
+    def reset_selection(self):
+        self.reset_gesture()
+        self.cancel_all()
+        self.anchor=self.extent=-1
+        self.base=None
+
+    def choose(self,row,modifiers=Qt.KeyboardModifier.NoModifier,keyboard=False):
+        self.cancel_all()
+        if not 0<=row<self.model().rowCount():return
+        sel=self.selectionModel()
+        index=self.model().index(row,0)
+        old=self.currentIndex().row()
+        shift=bool(modifiers & Mods.ShiftModifier)
+        ctrl=bool(modifiers & Mods.ControlModifier)
+        if shift:
+            # A range extension always starts with the same snapshot. Reversing
+            # direction can then shrink the range without losing other picks.
+            if self.extent!=old or self.anchor<0:
+                self.anchor=max(0,old)
+                self.base=None
+            if self.base is None or self.additive!=ctrl:
+                self.additive=ctrl
+                self.base=sel.selection() if ctrl else QItemSelection()
+            a,b=sorted((self.anchor,row))
+            block=QItemSelection(self.model().index(a,0),self.model().index(b,self.model().columnCount()-1))
+            if self.base:
+                block.merge(self.base,Flags.Select)
+            sel.select(block,Flags.ClearAndSelect)
+        else:
+            self.anchor=row
+            self.base=None
+            if not ctrl:sel.select(index,Flags.ClearAndSelect|Flags.Rows)
+            elif not keyboard:sel.select(index,Flags.Toggle|Flags.Rows)
+        self.extent=row
+        sel.setCurrentIndex(index,Flags.NoUpdate)
+        if keyboard:self.scrollTo(index)
+
+    def step(self,delta,modifiers):
+        row=self.currentIndex().row()
+        count=self.model().rowCount()
+        self.choose(max(0,min(count-1,row+delta if row>=0 else 0)),modifiers,True)
+
+    def cancel_all(self):
+        if self.pending_all:
+            self.pending_all=False
+            model=self.model()
+            model.goal=max(18,len(model.rows))
+            self.pane.stats()
+
+    def complete_all(self):
+        if self.pending_all and not self.model().has_more:
+            self.pending_all=False
+            self.selectAll()
+            self.pane.stats()
+
+    def deselect(self):
+        self.reset_selection()
+        self.clearSelection()
+
+    def selectAll(self):
+        model=self.model()
+        if model.mixed and model.has_more:
+            # Never let Copy or Delete act on just the first page of thumbnails.
+            self.pending_all=True
+            self.clearSelection()
+            model.want=None
+            model.goal=len(model.candidates)
+            model.collect.start(1)
+            self.pane.info.setText('SELECTING ALL…   /   ESC TO CANCEL')
+            return
+        self.base=None
+        self.anchor=self.extent=self.currentIndex().row()
+        super().selectAll()
+
+    def keyPressEvent(self,event):
+        k,mods=event.key(),event.modifiers()
+        if mods & (Mods.AltModifier|Mods.MetaModifier):
+            return super().keyPressEvent(event)
+        count=self.model().rowCount()
+        if k in (Keys.Key_Up,Keys.Key_Down):
+            self.step(1 if k==Keys.Key_Down else -1,mods)
+        elif k in (Keys.Key_Home,Keys.Key_End):
+            self.choose(0 if k==Keys.Key_Home else count-1,mods,True)
+        elif k in (Keys.Key_PageUp,Keys.Key_PageDown):
+            action=self.CursorAction.MovePageUp if k==Keys.Key_PageUp else self.CursorAction.MovePageDown
+            self.choose(self.moveCursor(action,mods).row(),mods,True)
+        elif k==Keys.Key_Space and mods & Mods.ControlModifier:
+            if not event.isAutoRepeat():self.choose(max(0,self.currentIndex().row()),Mods.ControlModifier)
+        elif k==Keys.Key_A and mods & Mods.ControlModifier:
+            if mods & Mods.ShiftModifier:
+                self.deselect()
+            else:self.selectAll()
+        elif mods==Mods.NoModifier and k==Keys.Key_Left:
+            self.pane.go(self.pane.cwd.parent)
+        elif mods==Mods.NoModifier and k==Keys.Key_Right:
+            index=self.currentIndex()
+            if index.isValid() and self.model().rows[index.row()].folder:self.pane.open_current()
+        else:return super().keyPressEvent(event)
+        event.accept()
+
+    def paintEvent(self,event):
+        super().paintEvent(event)
+        current=self.currentIndex()
+        if not self.hasFocus() or not current.isValid():return
+        box=self.visualRect(current)
+        if not box.intersects(self.viewport().rect()):return
+        p=QPainter(self.viewport())
+        color=QColor(leaf)
+        # A separate cursor remains visible when Ctrl moves off a checked row.
+        p.setPen(QPen(color,1,Qt.PenStyle.DashLine))
+        if self.sweeping or not self.selectionModel().isSelected(current):
+            p.drawRect(2,box.top()+2,self.viewport().width()-5,box.height()-5)
+        p.fillRect(1,box.center().y()-8,4,16,color)
+        p.end()
+
+    def mousePressEvent(self,event):
+        self.reset_gesture()
+        point=event.position().toPoint()
+        idx=self.indexAt(point)
+        if event.button()==Mouse.MiddleButton:
             event.accept()
             return
-        if event.button() == Mouse.LeftButton and event.buttons() & Mouse.MiddleButton:
-            idx = self.indexAt(event.position().toPoint())
+        if event.button()!=Mouse.LeftButton:
+            return super().mousePressEvent(event)
+        self.setFocus()
+        if event.buttons() & Mouse.MiddleButton:
             if idx.isValid():
-                if not self.selectionModel().isSelected(idx):
-                    self.setCurrentIndex(idx.siblingAtColumn(0))
+                if not self.selectionModel().isSelected(idx):self.choose(idx.row())
                 self.pane.owner.activate(self.pane)
                 self.pane.owner.float_selection()
             event.accept()
             return
-        super().mousePressEvent(event)
+        self.cancel_all()
+        self.origin=point
+        self.pointer=point
+        self.pressed_row=idx.row()
+        self.mods=event.modifiers()
+        self.carry=(idx.isValid() and self.selectionModel().isSelected(idx) and
+                    self.mods==Mods.NoModifier and point.x()>=36)
+        if not self.carry:
+            if idx.isValid():self.choose(idx.row(),self.mods)
+            else:
+                self.anchor=self.extent=-1
+                self.base=None
+                if not self.mods & Mods.ControlModifier:self.clearSelection()
+        event.accept()
+
+    def mouseDoubleClickEvent(self,event):
+        self.reset_gesture()
+        index=self.indexAt(event.position().toPoint())
+        if event.button()==Mouse.LeftButton and index.isValid():
+            self.choose(index.row())
+            self.pane.open_current()
+        else:super().mouseDoubleClickEvent(event)
+
+    def mouseMoveEvent(self,event):
+        if self.origin is None or not event.buttons() & Mouse.LeftButton:
+            return super().mouseMoveEvent(event)
+        self.pointer=event.position().toPoint()
+        if not self.sweeping and (self.pointer-self.origin).manhattanLength()<QApplication.startDragDistance():
+            return
+        if self.carry:
+            self.reset_gesture()
+            self.startDrag(Qt.DropAction.CopyAction)
+            return
+        self.sweeping=True
+        if self.pressed_row<0 and self.anchor<0:
+            self.anchor=self.model().rowCount()-1
+            self.extent=self.currentIndex().row()
+            self.base=None
+        self.sweep_to_pointer()
+        event.accept()
+
+    def sweep_to_pointer(self):
+        y=self.pointer.y()
+        h=self.viewport().height()
+        if y<20 or y>h-20:
+            if not self.edge.isActive():self.edge.start()
+        else:self.edge.stop()
+        index=self.indexAt(QPoint(2,max(0,min(h-1,y))))
+        if self.pressed_row<0 and not index.isValid():return
+        row=index.row() if index.isValid() else self.model().rowCount()-1
+        if row!=self.extent or self.pressed_row<0:
+            self.choose(row,self.mods|Mods.ShiftModifier)
+
+    def focusOutEvent(self,event):
+        self.reset_gesture()
+        super().focusOutEvent(event)
+
+    def scroll_drag(self):
+        bar=self.verticalScrollBar()
+        delta=bar.singleStep() if not self.model().mixed else 28
+        bar.setValue(bar.value()+(-delta if self.pointer.y()<20 else delta))
+        self.sweep_to_pointer()
+
+    def mouseReleaseEvent(self,event):
+        if event.button()==Mouse.LeftButton and self.origin is not None:
+            if self.carry:self.choose(self.pressed_row)
+            self.reset_gesture()
+            self.viewport().update()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def startDrag(self, actions):
         paths = self.pane.selected()

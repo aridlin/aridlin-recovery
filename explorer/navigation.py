@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from PyQt6.QtCore import QEvent, QMimeData, QRect, QRectF, Qt, QItemSelectionModel
+from PyQt6.QtCore import QEvent, QMimeData, QRect, QRectF, Qt, QItemSelection, QItemSelectionModel
 from PyQt6.QtGui import QColor, QDrag, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QListWidget,QListWidgetItem,
                              QTabBar,QAbstractButton)
@@ -298,7 +298,7 @@ class Tabs(QTabBar):
     def remember(self):
         p,t=self.pane,self.live
         if self.pending is t:return
-        t.selected=tuple(item.name for item in p.selected())
+        t.selected=tuple(p.model.fileName(i) for i in p.tree.selectionModel().selectedRows())
         t.current=p.model.fileName(p.tree.currentIndex())
         t.query=p.search.text()
         t.scroll=p.tree.verticalScrollBar().value()
@@ -341,10 +341,17 @@ class Tabs(QTabBar):
         sel=p.tree.selectionModel()
         selected=set(t.selected)
         if selected or t.current:
-            sel.clearSelection()
+            ranges=QItemSelection()
+            first=None
             for i,r in enumerate(p.model.rows):
                 if r.name==t.current:sel.setCurrentIndex(p.model.index(i,0),flags.NoUpdate)
-                if r.name in selected:sel.select(p.model.index(i,0),flags.Select|flags.Rows)
+                if r.name in selected:
+                    if first is None:first=i
+                elif first is not None:
+                    ranges.select(p.model.index(first,0),p.model.index(i-1,3))
+                    first=None
+            if first is not None:ranges.select(p.model.index(first,0),p.model.index(len(p.model.rows)-1,3))
+            sel.select(ranges,flags.ClearAndSelect)
         p.tree.verticalScrollBar().setValue(t.scroll)
 
     def visited(self,old):
