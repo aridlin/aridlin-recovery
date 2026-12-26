@@ -11,20 +11,23 @@ sys.path[:0] = [str(HERE), str(HERE.parent/'live'), str(HERE.parent/'dither-pres
 
 from PyQt6 import sip
 from PyQt6.QtCore import (QDir, QEvent, QFile, QItemSelection, QItemSelectionModel, QSettings, QStandardPaths,
-                          QStorageInfo, QThread, QUrl, Qt, pyqtSignal)
+                          QThread, QUrl, Qt, pyqtSignal)
 from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QSplitter, QSizePolicy
 
 import fields
 import operations
+from navigation import Tabs,History,address,artwork,symbol
+from folderart import platter
+from repository import Repository
+from places import Places
 from commands import Commands
 from directory import Directory
-from preview import Rail, QuickLook
+from preview import Rail, QuickLook, Properties
 from components import Confirm, PressPanel, PressWindow, application, label
 from files import Pane
 from fileview import FILE_STYLE, FileView, icon
 from instruments import Key, cream, leaf
-from platters import volume_kind
 from pressmenu import PressMenu
 from shelf import ExplorerTree, Shelf, local_files, payload
 
@@ -60,15 +63,6 @@ def locations():
         yield 'System32', 'win', Path(os.getenv('SystemRoot', r'C:\Windows'))/'System32'
     else:
         yield 'Root', 'disk', Path('/')
-    for v in QStorageInfo.mountedVolumes():
-        if not v.isReady() or (not WINDOWS and not v.rootPath().startswith(('/media/', '/mnt/', '/run/media/'))):
-            continue
-        path = Path(v.rootPath())
-        kind = volume_kind(path, v)
-        yield str(path), 'win' if kind == 'winusb' else kind, path
-        if not WINDOWS and kind in ('win', 'winusb'):
-            yield 'System32 · '+path.name, 'win', path/'Windows/System32'
-            yield 'Users · '+path.name, 'user', path/'Users'
 
 
 class Browser(Pane):
@@ -84,6 +78,7 @@ class Browser(Pane):
     def __init__(self, owner, initial, number):
         super().__init__(owner, initial, number)
         self.tree.pane = self
+        self.path.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.tree.setDragEnabled(True)
         self.tree.setAcceptDrops(True)
         self.tree.setDragDropMode(self.tree.DragDropMode.DragDrop)
@@ -106,8 +101,27 @@ class Browser(Pane):
         row.addWidget(self.rail,12)
         self.layout().insertLayout(3,row,1)
         self.strip.installEventFilter(self)
+        self.strip.setAcceptDrops(True)
         self.strip.setMouseTracking(True)
-        self.strip.setToolTip('Click the drive to toggle mixed view    Ctrl+M')
+        self.strip.setToolTip('Folder history    Alt+Down    /    Middle-click for Mixed    Ctrl+M')
+        self.history=History(self)
+        self.tabs=Tabs(self)
+        tabrow=QHBoxLayout()
+        tabrow.addWidget(self.tabs,1)
+        self.git=button('Git','terminal',lambda:self.git_open(),'Ctrl+G')
+        self.git.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
+        self.git.setFixedWidth(84)
+        self.git.hide()
+        tabrow.addWidget(self.git)
+        plus=button('','plus',lambda:self.tabs.open())
+        plus.setAccessibleName('New tab')
+        plus.setToolTip('New tab    Ctrl+T')
+        plus.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
+        plus.setFixedWidth(38)
+        tabrow.addWidget(plus)
+        self.layout().insertLayout(1,tabrow)
+        self.repository()
+        self.model.watcher.directoryChanged.connect(self.repository)
         for key, command in owner.actions:
             if key:
                 short(self.tree, key, lambda c=command: self.owner.invoke(c), True)
@@ -125,14 +139,53 @@ class Browser(Pane):
             short(self.tree,key,fn,True)
         self.update_filter()
 
+    def git_open(self):
+        self.owner.activate(self)
+        self.owner.git_view()
+
+    def repository(self):
+        self.repo=next((x for x in (self.cwd,*self.cwd.parents) if (x/'.git').exists()),None)
+        self.git.setVisible(self.repo is not None)
+        self.git.setToolTip('Inspect repository    Ctrl+G')
+        if self.repo:
+            head=self.repo/'.git'/'HEAD'
+            if head.is_file() and not head.is_symlink():
+                try:
+                    with head.open(encoding='utf-8',errors='replace') as f:
+                        branch=f.read(256).strip().removeprefix('ref: refs/heads/')
+                    self.git.setToolTip(branch+'    /    Ctrl+G')
+                except OSError:pass
+        self.tabs.setTabIcon(self.tabs.currentIndex(),artwork(symbol(self.cwd,self.repo==self.cwd)))
+        self.changes={}
+        self.path.update()
+        self.strip.update()
+
+    def draw_folder(self,p,active,angle):
+        mark=symbol(self.cwd,getattr(self,'repo',None)==self.cwd)
+        if mark=='folder':return False
+        platter(p,active,angle,mark,self.strip.height())
+        return True
+
     def eventFilter(self,obj,event):
+        if obj is getattr(self,'path',None) and address(self,obj,event):return True
+        if obj is getattr(self,'strip',None) and event.type() in (QEvent.Type.DragEnter,QEvent.Type.DragMove,QEvent.Type.Drop):
+            from navigation import destination
+            folder=destination(event.mimeData())
+            if folder:
+                event.setDropAction(Qt.DropAction.CopyAction);event.accept()
+                if event.type()==QEvent.Type.Drop:self.go(folder)
+                return True
         if obj is getattr(self,'strip',None) and event.type() in (QEvent.Type.MouseButtonPress,QEvent.Type.MouseMove):
             disk = obj.width()>=315 and event.position().x() >= obj.width()-115
             obj.setCursor(Qt.CursorShape.PointingHandCursor if disk else Qt.CursorShape.ArrowCursor)
-            if disk and event.type()==QEvent.Type.MouseButtonPress and event.button()==Qt.MouseButton.LeftButton:
+            if disk and event.type()==QEvent.Type.MouseButtonPress and event.button() in (Qt.MouseButton.LeftButton,Qt.MouseButton.MiddleButton):
+                if self.history.isVisible():
+                    self.history.hide()
+                    if event.button()==Qt.MouseButton.LeftButton:return True
                 self.tree.setFocus()
                 self.owner.activate(self)
-                self.owner.toggle_mixed()
+                if event.button()==Qt.MouseButton.LeftButton:self.history.toggle()
+                else:self.owner.toggle_mixed()
                 return True
         return super().eventFilter(obj,event)
 
@@ -182,7 +235,12 @@ class Browser(Pane):
     def go(self, path, remember=True):
         if hasattr(self, 'search'):
             self.dismiss()
+        old=self.cwd
         super().go(path, remember)
+        if hasattr(self,'tabs'):
+            self.history.hide()
+            self.tabs.visited(old)
+            self.repository()
         self.tree.setCurrentIndex(self.model.index(-1, 0))
 
     def resizeEvent(self, event):
@@ -194,8 +252,11 @@ class Browser(Pane):
     def columns(self):
         mixed = hasattr(self,'rail') and not self.rail.isHidden()
         self.tree.setColumnHidden(1, mixed or self.width() < 350)
-        self.tree.setColumnHidden(3, mixed or self.width() < 660)
-        self.tree.setColumnWidth(3, 167)
+        self.tree.setColumnWidth(1,111)
+        self.tree.setColumnHidden(2, mixed or self.width() < 760)
+        self.tree.setColumnWidth(2,86)
+        self.tree.setColumnHidden(3, mixed or self.width() < 580)
+        self.tree.setColumnWidth(3,136)
         self.capacity.setVisible(self.width() >= 360)
         self.info.setVisible(self.width() >= 285 and self.height() >= 296)
         self.strip.setVisible(self.height() >= 280)
@@ -304,16 +365,18 @@ class Explorer(PressWindow):
         self.activate(self.panes[0])
         self.active.tree.setFocus()
         self.status.setText('Ctrl+K   COMMANDS      F6   SWITCH PANE')
-        self.rebuild_places()
+        self.places=Places(self,button,locations)
         for key, fn in [
             ('F1',self.commands), ('Ctrl+Shift+P',self.commands),
             ('Ctrl+1',lambda:self.focus_number(0)),('Ctrl+2',lambda:self.focus_number(1)),
-            ('Ctrl+Tab',self.switch), ('Alt+Home',lambda:self.active.go(Path.home())),
+            ('Ctrl+Tab',lambda:self.active.tabs.step(1)), ('Ctrl+Shift+Tab',lambda:self.active.tabs.step(-1)), ('Alt+Home',lambda:self.active.go(Path.home())),
             ('Ctrl+M',self.toggle_mixed), ('Ctrl+Shift+I',self.cycle_media),
             ('F6',self.switch), ('Ctrl+L',self.address), ('F5',self.refresh),
             ('Alt+Up',lambda:self.active.go(self.active.cwd.parent)),
             ('Alt+Left',lambda:self.active.back()), ('Ctrl+H',self.toggle_hidden),
-            ('Ctrl+T',self.new_window), ('Ctrl+W',self.close), ('F9',self.terminal),
+            ('Ctrl+T',lambda:self.active.tabs.open()), ('Ctrl+Shift+T',lambda:self.active.tabs.reopen()),
+            ('Ctrl+Alt+N',self.new_window), ('Ctrl+W',self.close_tab),
+            ('Alt+Down',lambda:self.active.history.toggle()), ('Ctrl+G',self.git_view),('Alt+Return',self.properties), ('F9',self.terminal),
             ('Ctrl+B',self.toggle_basket), ('Ctrl+Shift+B',self.float_basket),
             ('Ctrl+Alt+B',self.clear_basket),
             ('Esc',self.stop),
@@ -385,7 +448,11 @@ class Explorer(PressWindow):
             ('Places','folder','Ctrl+P',self.places_menu),
             ('Pin or unpin folder','plus','Ctrl+D',self.pin),
             ('Toggle hidden files','file','Ctrl+H',self.toggle_hidden),
-            ('New window','open','Ctrl+T',self.new_window),
+            ('New tab','plus','Ctrl+T',lambda:self.active.tabs.open()),
+            ('Reopen tab','reload','Ctrl+Shift+T',lambda:self.active.tabs.reopen()),
+            ('Folder history','disk','Alt+Down',lambda:self.active.history.toggle()),
+            ('Git status, diff and log','terminal','Ctrl+G',self.git_view),
+            ('New window','open','Ctrl+Alt+N',self.new_window),
             ('Join panes' if self.partner else 'Split panes','copy','Ctrl+Shift+S',self.detach),
             ('Layout and screens','settings','Ctrl+Shift+L',self.layout_menu),
             ('Refresh','reload','F5',self.refresh),
@@ -397,12 +464,20 @@ class Explorer(PressWindow):
             ('Mixed view','disk','Ctrl+M',self.toggle_mixed),
             ('Show videos, images or all','file','Ctrl+Shift+I',self.cycle_media),
             ('Preview file','file','Space',self.preview),
+            ('File details','file','Alt+Enter',self.properties),
             ('Context menu','settings','Shift+F10',self.contextMenu)]
         for sequence,name in self.actions:
             if name!='Float':
                 items.append((('New ' if name in ('Folder','File') else '')+name,
                               self.glyphs[name],sequence,lambda n=name:self.invoke(n)))
         Commands(self,items).choose()
+
+    def properties(self):
+        rows=self.active.tree.selectionModel().selectedRows()
+        if len(rows)!=1:return self.note('Select one file or folder.')
+        dialog=Properties(self.active,rows[0])
+        dialog.exec()
+        dialog.deleteLater()
 
     def preview(self):
         index=self.active.tree.currentIndex()
@@ -451,6 +526,19 @@ class Explorer(PressWindow):
             self.partner.active.tree.setFocus()
         else:
             self.panes[-1 if self.active is self.panes[0] else 0].tree.setFocus()
+
+    def git_view(self):
+        self.active.repository()
+        if self.active.repo:
+            dialog=Repository(self.active)
+            dialog.exec()
+            dialog.deleteLater()
+        else:self.note('No Git working tree in this folder.')
+
+    def close_tab(self):
+        bar=self.active.tabs
+        if bar.count()==1:self.close()
+        else:bar.close_tab(bar.currentIndex())
 
     def new_window(self):
         Explorer([self.active.cwd]).show()
@@ -516,6 +604,7 @@ class Explorer(PressWindow):
             self.partner = peer.partner = None
             peer.active.strip.number = '01'
             peer.adapt()
+        self.places.stop()
         Explorer.windows.discard(self)
         if not Explorer.windows:
             Explorer.basket.clear()
@@ -551,6 +640,8 @@ class Explorer(PressWindow):
         if self.job:
             self.job.requestInterruption()
             self.note('Stopping…')
+        elif self.active.history.isVisible():
+            self.active.history.hide();self.active.tree.setFocus()
         elif self.active.path.hasFocus():
             self.active.reset_path()
         elif self.active.search.isVisible():
@@ -581,9 +672,12 @@ class Explorer(PressWindow):
         job.deleteLater()
 
     def refresh(self):
+        self.places.scan()
         for pane in self.panes:
             while not pane.cwd.is_dir() and pane.cwd != pane.cwd.parent:
                 pane.cwd = pane.cwd.parent
+            pane.tabs.visited(pane.tabs.live.folder)
+            pane.repository()
             pane.update_filter()
             pane.tree.setRootIndex(pane.model.setRootPath(str(pane.cwd)))
             pane.path.setText(str(pane.cwd))
@@ -603,48 +697,10 @@ class Explorer(PressWindow):
         return self.settings.value('pins', [], type=list)
 
     def pin(self):
-        pins = self.pins()
-        path = str(self.active.cwd)
-        if path in pins:
-            pins.remove(path)
-            self.note('Unpinned    '+path)
-        else:
-            pins.insert(0,path)
-            self.note('Pinned    '+path)
-        self.settings.setValue('pins',pins)
-        for window in self.windows:
-            window.rebuild_places()
-
-    def rebuild_places(self):
-        box = self.sidebar.body
-        while box.count():
-            item = box.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        box.setSpacing(7)
-        for title, symbol, path in list(locations())[:5]:
-            key = button(title, symbol, lambda dest=path:self.active.go(dest))
-            box.addWidget(key)
-        box.addSpacing(8)
-        box.addWidget(label('PINNED', 12, leaf))
-        for path in self.pins()[:3]:
-            dest = Path(path)
-            title = self.fontMetrics().elidedText(dest.name or path, Qt.TextElideMode.ElideMiddle, 106)
-            key = button(title, 'folder', lambda p=dest:self.active.go(p))
-            key.setToolTip(path)
-            box.addWidget(key)
-        if not self.pins():
-            box.addWidget(label('Ctrl+D to pin', 12))
-        box.addStretch()
+        self.places.pin(self.active.cwd)
 
     def places_menu(self):
-        menu = PressMenu(self, 'PLACES')
-        for path in self.pins():
-            menu.addAction(icon('folder'),path.replace('&','&&'),lambda _,p=path:self.active.go(Path(p)))
-        menu.addSeparator()
-        for title, symbol, path in locations():
-            menu.addAction(icon(symbol),title.replace('&','&&'),lambda _,p=path:self.active.go(p))
-        self.popup(menu)
+        self.places.menu()
 
     def popup(self, menu, pos=None):
         menu.exec(pos or self.active.tree.mapToGlobal(self.active.tree.rect().topLeft()))
@@ -681,6 +737,13 @@ class Explorer(PressWindow):
     def menu(self, pos):
         paths = self.active.selected()
         menu = PressMenu(self, paths[0].name if len(paths)==1 else f'{len(paths)} SELECTED' if paths else self.active.cwd.name)
+        if len(paths)==1 and paths[0].is_dir():
+            path=paths[0]
+            menu.addAction(icon('plus'),'Open in new tab',lambda:self.active.tabs.open(path))
+            menu.addAction(icon('folder'),'Remove favorite' if str(path) in self.pins() else 'Add to favorites',
+                           lambda:self.places.pin(path))
+        if self.active.repo:menu.addAction(icon('terminal'),'Git    Ctrl+G',self.git_view)
+        menu.addAction(icon('file'),'Details    Alt+Enter',self.properties).setEnabled(len(paths)==1)
         menu.addAction(icon('file'),'Preview\tSpace',self.preview).setEnabled(len(paths)==1)
         for seq, name in [('Return','Open')] + self.actions:
             if name in ('Copy','Folder','Float'):

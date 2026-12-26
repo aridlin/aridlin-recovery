@@ -78,10 +78,21 @@ class Press extends Activity {
         final int color;
         Glyph(String name,int ink){type=name;color=ink;setBounds(0,0,dp(18),dp(18));}
         public void draw(Canvas c) {
-            c.save();c.scale(dp(18)/24f,dp(18)/24f);
+            c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);
             switch(type) {
+            case "search":c.drawCircle(10,10,7,p);c.drawLine(15,15,22,22,p);break;
+            case "pin":c.drawLines(new float[]{8,4,16,4,9,4,8,12,15,4,16,12,8,12,5,15,16,12,19,15,5,15,19,15,12,15,12,22},p);break;
+            case "download":c.drawLines(new float[]{12,2,12,16,5,9,12,16,12,16,19,9,3,20,21,20},p);break;
+            case "video":c.drawRect(2,5,16,19,p);c.drawLines(new float[]{16,11,22,6,22,6,22,18,22,18,16,13},p);break;
+            case "music":c.drawCircle(6,17,3,p);c.drawCircle(17,15,3,p);c.drawLines(new float[]{9,17,9,5,9,5,20,3,20,3,20,15},p);break;
+            case "image":c.drawRect(2,4,22,20,p);c.drawCircle(16,9,2,p);c.drawLines(new float[]{2,18,9,10,9,10,16,20,14,17,18,14,18,14,22,19},p);break;
+            case "info":c.drawCircle(12,12,10,p);c.drawLine(12,10,12,18,p);c.drawLine(12,6,12,8,p);break;
+            case "list":for(int i=4;i<23;i+=8){c.drawLine(2,i,5,i,p);c.drawLine(8,i,22,i,p);}break;
+            case "drive":c.drawOval(2,3,22,11,p);c.drawArc(2,9,22,17,0,180,false,p);c.drawArc(2,13,22,21,0,180,false,p);c.drawLines(new float[]{2,7,2,17,22,7,22,17},p);break;
+            case "home":c.drawLines(new float[]{1,12,12,2,12,2,23,12,5,9,5,21,5,21,19,21,19,21,19,9,12,21,12,15},p);break;
+            case "code":c.drawLines(new float[]{7,6,2,12,2,12,7,18,17,6,22,12,22,12,17,18,14,3,10,21},p);break;
             case "folder": c.drawLines(new float[]{2,19,2,5,2,5,9,5,9,5,12,8,12,8,22,8,22,8,22,19,22,19,2,19,2,11,22,11},p);break;
             case "file": c.drawRect(5,2,19,22,p);c.drawLine(8,13,16,13,p);c.drawLine(8,17,14,17,p);break;
             case "up": c.drawLines(new float[]{3,12,12,3,12,3,21,12,12,3,12,22},p);break;
