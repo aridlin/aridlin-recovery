@@ -10,7 +10,7 @@ The native Qt console runs in Hyprland. The Earth rotates using locally stored c
 
 ## Standalone file explorer
 
-[Download Aridlin Files 0.1.0 for Linux, Windows and Android](https://github.com/aridlin/aridlin-recovery/releases/tag/files-v0.1.0)
+[Download Aridlin Files 0.2.0 for Linux, Windows and Android](https://github.com/aridlin/aridlin-recovery/releases/tag/files-v0.2.0)
 
 [Aridlin Files](explorer/) brings the integrated file panes to Linux and Windows, with a single-pane Android app. Press **Ctrl+K** for commands, **F6** to switch panes and **Ctrl+Shift+S** to detach or rejoin a window.
 
