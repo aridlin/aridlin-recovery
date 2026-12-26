@@ -280,6 +280,10 @@ def main(args):
                 print(json.dumps(rescue.inventory(boot)))
             else:
                 rescue.dispatch(boot)
+        case ['boot-check']:
+            sys.path.insert(0,'/opt/arid')
+            from bootcheck import scan
+            print(json.dumps(scan(boot,volume,run)))
         case ['diagnose']:
             sys.path.insert(0,'/opt/arid')
             from probes import collect

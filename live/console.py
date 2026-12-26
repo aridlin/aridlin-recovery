@@ -68,6 +68,11 @@ class Console(Workspace):
     def openFiles(self):
         self.external(sys.executable,str(base/'files.py'))
 
+    def bootScan(self):
+        from bootview import show
+        self.task(['pkexec',helper,'boot-check'],'Checking Windows boot files',
+                  lambda text:show(self,json.loads(text)))
+
     def partitionMap(self):
         from topology import show
         from probes import topology as disks
@@ -128,7 +133,7 @@ class Console(Workspace):
         self.buf=bytearray()
         def output_ready():
             self.buf.extend(bytes(p.readAllStandardOutput()))
-            if renderer or check or cmd[-1].endswith('probes.py') or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect','diagnose')):return
+            if renderer or check or cmd[-1].endswith('probes.py') or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect','diagnose','rescue-list','boot-check')):return
             self.notify(title+'\n\n'+self.buf.decode(errors='replace'))
             self.readout.verticalScrollBar().setValue(self.readout.verticalScrollBar().maximum())
         def done(code,status):

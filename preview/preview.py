@@ -339,6 +339,22 @@ class Preview(Workspace):
         box.exec()
         box.deleteLater()
 
+    def bootScan(self):
+        from bootview import show
+        findings=[]
+        for name in ('Windows','Studio'):
+            findings.append(dict(group='Boot',state='INFO',title=name,detail='Windows installation'))
+            for file in ('winload.efi','winload.exe','ntoskrnl.exe'):
+                path=ROOT/name/'Windows/System32'/file
+                present=bool(self.session.nodes.get(path))
+                findings.append(dict(group='Boot',state='INFO' if present else 'REVIEW',
+                                     title=str(path),detail='Present' if present else 'Missing file'))
+        for title,detail in [('EFI / Boot manager','Expected file header present'),
+                             ('EFI / BCD','Expected registry header present'),
+                             ('Boot0001','Windows Boot Manager'),('Boot0002','USB')]:
+            findings.append(dict(group='Boot',state='INFO',title=title,detail=detail))
+        self.animate('CHECKING BOOT FILES',lambda:show(self,findings))
+
     def partitionMap(self):
         from topology import show
         from samples import system

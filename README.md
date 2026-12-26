@@ -204,3 +204,7 @@ In **Files & imaging → Partition map**, pick a disk and select a segment or mo
 4. A complete map and correct length trigger a full SHA-256 read of the output. Use `sha256sum -c image.sha256` in the rescue directory for later integrity checks. The digest covers the image. The source is not reread for comparison.
 
 Only image files are supported in this workflow. Physical disks, power loss and defective media still need validation. Automated tests use disposable files. To include the interruption test, install GNU ddrescue on the development host.
+
+## Windows boot check
+
+**Windows tools → Boot check** inspects unmounted NTFS volumes and FAT EFI system partitions read-only. It looks for Windows installations, loader files, the boot manager and the BCD registry header. It also reads the firmware's UEFI boot order when available. Encrypted, in-use and inaccessible volumes are reported separately. An unexpected header is a reason to investigate. The check cannot authenticate a file, parse the full BCD configuration or predict a successful boot. It makes no firmware or Windows changes.
