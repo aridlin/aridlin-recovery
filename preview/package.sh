@@ -10,8 +10,8 @@ base=Aridlin-Preview
 dst="$stage/$base"
 mkdir -p "$dst"/{preview,live,art}
 cp preview/{Aridlin-Preview,README.md} "$dst/"
-cp preview/{preview,browser,session,shell}.py "$dst/preview/"
-cp live/{accountview,appcatalog,appview,bootfiles,checkview,dumbass,fields,fileview,globe,instruments,ntfs_ui,platters,pressdialog,pressmenu,results,statusviews,volumes,workspace}.py live/globe.bin "$dst/live/"
+cp preview/{preview,browser,session,shell,samples}.py "$dst/preview/"
+cp live/{accountview,appcatalog,appview,bootfiles,checkview,diagnosis,healthview,memorytest,dumbass,fields,fileview,globe,instruments,ntfs_ui,platters,pressdialog,pressmenu,results,statusviews,volumes,workspace}.py live/globe.bin "$dst/live/"
 cp art/{*.ttf,*.png,*.svg,*.txt} "$dst/art/"
 
 archive() {

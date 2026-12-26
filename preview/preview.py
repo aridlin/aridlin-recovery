@@ -259,6 +259,25 @@ class Preview(Workspace):
         text+='\n'.join(name+'   /   matches reference' for name in ['Magnify.exe','Narrator.exe','osk.exe','sethc.exe','Utilman.exe'])
         self.animate('COMPARING   /   Archive · System32',lambda:self.showResult(text,comparison(text)))
 
+    def diagnose(self):
+        from samples import system
+        from healthview import show_scan
+        data=system()
+        data['links']={'enp4s0':'up' if self.session.ethernet else 'down',
+                       'wlan0':'up' if self.session.wifi else 'down'}
+        self.scanExport.setEnabled(False)
+        self.animate('READING SENSORS',lambda:show_scan(self,data))
+
+    def memoryTest(self):
+        from memorytest import run
+        run(self,13212057,simulate=True)
+
+    def exportHealth(self):
+        name=time.strftime('Diagnosis-%Y%m%d-%H%M%S.txt')
+        self.session.put(ROOT/'ARIDLOG'/name,self.lastScan.report())
+        self.session.record('System diagnosis','ARIDLOG')
+        self.scanStamp.setText('SAVED   /   ARIDLOG   /   '+name)
+
     def inventory(self):
         pci='01:00.0 VGA controller: Radeon RX 7800 XT\n02:00.0 Network controller: Intel Wi-Fi 6E AX210\n03:00.0 Ethernet controller: Realtek 2.5GbE'
         usb='Bus 001 Device 002: ID 0781:5583 Ultra Fit\nBus 002 Device 001: ID 046d:c548 USB Receiver'

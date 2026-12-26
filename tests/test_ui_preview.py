@@ -141,6 +141,19 @@ def run():
         assert 'SCAN' in w.session.nodes[volume/'ARIDLOG/Prepare-NTFS.bat']
         w.back()
         key('3')
+        from healthview import Dashboard
+        assert app.focusWidget().text()=='SYSTEM DIAGNOSIS'
+        key('Return')
+        done()
+        board=w.display.currentWidget()
+        assert isinstance(board,Dashboard)
+        board.filter.setCurrentText('Storage')
+        assert board.cards.count()==4 and w.lastScan.warnings==1
+        w.exportHealth()
+        assert any(p.name.startswith('Diagnosis-') and 'pending sectors' in content
+                   for p,content in w.session.nodes.items())
+        key('Escape')
+        assert app.focusWidget().text()=='SYSTEM DIAGNOSIS'
         w.driveHealth()
         w.verify()
         done()

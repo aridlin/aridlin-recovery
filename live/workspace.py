@@ -323,6 +323,9 @@ class Workspace(Frame):
         self.instructions('FILES\nCopy recovered files to a different physical disk. The live home folder is cleared on shutdown.\n\nDISK IMAGES\nSelect the source in Disks and choose Create Disk Image from the drive menu. Use a different drive for the image.\n\nGPARTED\nReview the target and pending operations before applying partition changes.')
     def hardware(self):
         box=self.page('Hardware')
+        from healthview import diagnosis_page
+        box.addWidget(Key('SYSTEM DIAGNOSIS',lambda:self.nested(
+            lambda:diagnosis_page(self),self.hardware,'SYSTEM DIAGNOSIS'),'chip',primary=True))
         rail(box,('DRIVE HEALTH',self.driveHealth,'disk'),('VERIFY LIVE IMAGE',self.verify,'verify'),('REFRESH',self.inventory,'reload'))
         self.inventory()
     def offlineApps(self):

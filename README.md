@@ -183,3 +183,11 @@ The Windows interfaces were previewed under Mono with sample data. The Linux wri
 ## Assets and notices
 
 The globe uses public-domain [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) data. [Archivo Black](art/archivoblack-OFL.txt) and [IBM Plex Mono](art/ibmplexmono-OFL.txt) include their font licenses. The [installer manifest](windows/apps/packages.json) records upstream sources, license links and SHA-256 digests. Installer binaries are downloaded during the build.
+
+## System diagnosis
+
+Choose **Hardware → System diagnosis** for a read-only scan of the CPU, RAM capacity, PCI graphics, USB devices, network links, thermal sensors, batteries and drive health. The live helper requests SMART attributes and health without starting self-tests. Some USB bridges and sleeping drives may provide no readings. **Unknown** means no reliable conclusion. A pass refers only to the drive's reported health. Recorded media errors and pending sectors take priority over a passing SMART flag.
+
+Use **Monitor every 60 s** for repeat scans while the screen stays open. **Details** shows the structured measurements. **Save report** writes a new text report in a directory you choose and verifies the bytes. Keep reports private. Thermal warnings use the sensor's own critical limit. Battery capacity below 80% of design and available RAM below 256 MiB are review thresholds.
+
+**RAM test** runs one optional memtester pass over at most 128 MiB and one eighth of currently available RAM. It does not test all memory. Stop it to release the allocation. The [roadmap](ROADMAP.md) tracks wider diagnostics and recovery work.

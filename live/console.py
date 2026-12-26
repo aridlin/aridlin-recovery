@@ -109,7 +109,7 @@ class Console(Workspace):
         self.buf=bytearray()
         def output_ready():
             self.buf.extend(bytes(p.readAllStandardOutput()))
-            if renderer or check or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect')):return
+            if renderer or check or cmd[-1].endswith('probes.py') or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect','diagnose')):return
             self.notify(title+'\n\n'+self.buf.decode(errors='replace'))
             self.readout.verticalScrollBar().setValue(self.readout.verticalScrollBar().maximum())
         def done(code,status):
@@ -237,6 +237,42 @@ class Console(Workspace):
         disks=[s.split()[0] for s in output("lsblk","-dnpo","PATH,TYPE").splitlines() if s.endswith("disk") and s.split()[0]!=boot]
         if disks:self.external("gparted",*disks)
         else:self.notify("No other disks found. The boot disk is excluded.")
+    def diagnose(self):
+        from healthview import show_scan
+        if self.busy:return
+        self.scanExport.setEnabled(False)
+        def finish(text):
+            try:
+                show_scan(self,json.loads(text))
+            except (TypeError,KeyError,ValueError):
+                self.notify('Invalid diagnostic result. Rescan to retry.')
+        cmd=['pkexec',helper,'diagnose'] if (runtime/'device').is_file() else [sys.executable,str(base/'probes.py')]
+        self.task(cmd,'Reading sensors and drive health',finish)
+
+    def memoryTest(self):
+        from memorytest import run
+        from probes import read
+        free=next((int(s.split()[1]) for s in read(Path('/proc/meminfo')).splitlines()
+                   if s.startswith('MemAvailable:')),0)
+        run(self,free)
+
+    def exportHealth(self):
+        folder=QFileDialog.getExistingDirectory(self,'Save diagnostic report','/run/media/live')
+        if not folder:return
+        path=Path(folder)/time.strftime('Diagnosis-%Y%m%d-%H%M%S.txt')
+        try:
+            content=self.lastScan.report().encode()
+            with path.open('xb') as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+            if path.read_bytes()!=content:
+                raise OSError('Report verification failed.')
+        except OSError as e:
+            return QMessageBox.warning(self,'Save diagnostic report',str(e))
+        self.scanStamp.setText('SAVED   /   '+path.name)
+        self.scanStamp.setToolTip(str(path))
+
     def inventory(self):
         from statusviews import HardwareView
         pci=output('lspci')
