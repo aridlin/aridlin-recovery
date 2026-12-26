@@ -183,3 +183,7 @@ It uses packed 8 × 8 thresholds from `dumbass.py` for the printed frame,
 cursor trail and a subtle dotted field at `background-opacity = 0.85`.
 For a quieter idle terminal, set `custom-shader-animation = false`.
 This keeps the frame but limits animation to terminal redraws.
+
+### Reduced motion
+
+Set `ARID_REDUCED_MOTION=1` before launch or use `instruments.set_reduced_motion(True)` before creating widgets. This skips new reveal sweeps, hover pulses, focus accents and platter rotation while preserving static focus and selection indicators.

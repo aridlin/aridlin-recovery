@@ -284,6 +284,10 @@ def main(args):
             sys.path.insert(0,'/opt/arid')
             from bootcheck import scan
             print(json.dumps(scan(boot,volume,run)))
+        case ['partition-map']:
+            sys.path.insert(0,'/opt/arid')
+            from probes import topology
+            print(json.dumps(topology()))
         case ['diagnose']:
             sys.path.insert(0,'/opt/arid')
             from probes import collect

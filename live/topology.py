@@ -8,14 +8,14 @@ from healthview import Cards
 from instruments import Key,leaf,mint,cream,dark,line,font,bg
 from dumbass import tile,RISING,DOTS,VERTICAL
 
-EFI='c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+EFI_TYPES={'c12a7328-f81f-11d2-ba4b-00a0c93ec93b','0xef'}
 
 
 def describe(node):
     fs=node.get('fstype') or ''
     role={'crypto_luks':'LUKS','bitlocker':'BitLocker','lvm2_member':'LVM member',
           'linux_raid_member':'RAID member'}.get(fs.lower(),fs or 'No filesystem reported')
-    if str(node.get('parttype')).lower()==EFI:
+    if str(node.get('parttype')).lower() in EFI_TYPES:
         role='EFI system partition   /   '+role
     bits=[role,size(node['size'])]
     if node.get('start') is not None:
@@ -89,7 +89,7 @@ class Diagram(QWidget):
             p.fillRect(x,0,1,63,QColor(cream))
             if w>38:
                 node=entries[index][1]
-                name=node['name'] if w>=110 else ('EFI' if str(node.get('parttype')).lower()==EFI else f'{index:02}')
+                name=node['name'] if w>=110 else ('EFI' if str(node.get('parttype')).lower() in EFI_TYPES else f'{index:02}')
                 p.setPen(QColor(bg if active else cream))
                 p.drawText(x+10,0,w-16,60,Qt.AlignmentFlag.AlignVCenter,
                            p.fontMetrics().elidedText(name,Qt.TextElideMode.ElideRight,w-17))

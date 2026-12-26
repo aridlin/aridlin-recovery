@@ -14,6 +14,16 @@ import probes
 
 
 class DiagnosisTests(unittest.TestCase):
+    def test_memory_lock_limit_and_reduced_sample(self):
+        from memorytest import allocation, sample_limit
+        import resource
+        self.assertEqual(sample_limit(16*8192,8*1048576),8)
+        self.assertEqual(sample_limit(16*8192,resource.RLIM_INFINITY),16)
+        self.assertEqual(sample_limit(16*8192,0),0)
+        retry='got  16MB (16777216 bytes), trying mlock ...too many pages, reducing...\n'
+        self.assertEqual(allocation(retry),0)
+        self.assertEqual(allocation(retry+'got  8MB (8388608 bytes), trying mlock ...locked.\n'),8388608)
+
     def test_bad_sectors_overrule_pass(self):
         scan = Scan(system())
         self.assertEqual((scan.warnings,scan.unknown),(1,1))

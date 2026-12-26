@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QTimer, QRectF, QEvent
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QPen
 from PyQt6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel,
                              QSizePolicy, QVBoxLayout, QWidget, QStackedWidget)
-from instruments import art, bg, cream, dark, drawicon, font, Key, MenuKey, leaf, line, mint, poly
+from instruments import reduced_motion, art, bg, cream, dark, drawicon, font, Key, MenuKey, leaf, line, mint, poly
 from pressdialog import PressDialog
 from fields import frame
 from dumbass import contours
@@ -31,7 +31,7 @@ class Imprint(QWidget):
         self.timer.timeout.connect(self.step)
 
     def showEvent(self, event):
-        self.timer.start(50)
+        if not reduced_motion():self.timer.start(50)
 
     def hideEvent(self, event):
         self.timer.stop()

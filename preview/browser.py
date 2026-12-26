@@ -201,6 +201,8 @@ class Browser(FileView):
         try:work()
         except ValueError as exc:return self.warn(str(exc))
         self.refresh()
+        self.console.journal.add({'MOVE':'Moving','COPY':'Copying','REPLACE':'Replacing','DELETE':'Deleting',
+                                  'CREATE':'Creating','RENAME':'Renaming'}[action])
         self.status.setText(action+'    /    Complete')
 
     def paste(self):

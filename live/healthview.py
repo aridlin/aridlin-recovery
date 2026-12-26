@@ -1,7 +1,7 @@
 """Keyboard-first Dither Press instrumentation for the health report."""
 from PyQt6.QtCore import Qt, QSize, QRect, QTimer
 from PyQt6.QtGui import QColor, QFontMetrics, QPen
-from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QApplication,QComboBox, QHBoxLayout, QListWidget, QListWidgetItem,
     QStyledItemDelegate, QStyle, QVBoxLayout, QWidget)
 from accountview import caption
 from dumbass import gradient, DOTS, RISING
@@ -134,7 +134,8 @@ def diagnosis_page(console):
     timer=QTimer(console.control)
     timer.setInterval(60000)
     def tick():
-        if console.control.isVisible() and repeat.isVisible() and not console.busy:
+        if (repeat.isVisible() and not console.busy and not QApplication.activeModalWidget()
+                and not QApplication.activePopupWidget()):
             console.diagnose()
     timer.timeout.connect(tick)
     repeat.toggled.connect(lambda on:timer.start() if on else timer.stop())
@@ -147,6 +148,7 @@ def diagnosis_page(console):
 def show_scan(console,data):
     scan=Scan(data)
     console.lastScan=scan
+    console.journal.add('diagnose','Review' if scan.warnings else 'Incomplete' if scan.unknown else 'Completed')
     console.scanExport.setEnabled(True)
     console.scanStamp.setText('READ ONLY   /   '+scan.time[11:19])
     console.notify(scan.details())

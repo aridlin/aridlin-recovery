@@ -20,6 +20,8 @@ def page(c):
 
 
 def show(c,records):
+    states={item['state'] for item in records}
+    c.journal.add('boot-check','Review' if 'REVIEW' in states else 'Incomplete' if 'UNKNOWN' in states else 'Completed')
     cards=Cards()
     cards.populate(Finding(**record) for record in records)
     c.notify(json.dumps(records,indent=2,ensure_ascii=False))

@@ -154,6 +154,8 @@ class Progress(QWidget):
 
 
 def finish(c,error=''):
+    phase=c.rescuePanel.status.text().split()[0]
+    c.journal.add('rescue-image','Failed' if error else {'COMPLETE':'Completed','PAUSED':'Paused'}.get(phase,'Incomplete'))
     c.rescuePanel.pause.hide()
     c.busyState(False)
     if error:

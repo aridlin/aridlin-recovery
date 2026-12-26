@@ -50,6 +50,8 @@ class ReferenceHashes(QThread):
 
 class Console(Workspace):
     def __init__(self):
+        from journal import Journal
+        self.journal=Journal.live()
         self.listPermissions=set()
         super().__init__()
 
@@ -75,8 +77,12 @@ class Console(Workspace):
 
     def partitionMap(self):
         from topology import show
-        from probes import topology as disks
-        show(self,disks())
+        if (runtime/'device').is_file():
+            self.task(['pkexec',helper,'partition-map'],'Reading partition layout',
+                      lambda text:show(self,json.loads(text)))
+        else:
+            from probes import topology as disks
+            show(self,disks())
 
     def rescueList(self):
         import rescueview
@@ -127,21 +133,25 @@ class Console(Workspace):
         if self.busy:return
         self.busyState(True);self.notify(title)
         p=QProcess(self);self.proc=p;p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        action=cmd[2] if len(cmd)>2 and cmd[1]==helper else ''
         renderer={'accounts-list':lambda text:account_tiles(text,self.changeAccount), 'accounts-audit':audit_rows,
                   'accounts-verify':comparison}.get(cmd[2]) if len(cmd)>2 and cmd[1]==helper else None
         check=len(cmd)>2 and cmd[1:3]==[helper,'check']
         self.buf=bytearray()
         def output_ready():
             self.buf.extend(bytes(p.readAllStandardOutput()))
-            if renderer or check or cmd[-1].endswith('probes.py') or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect','diagnose','rescue-list','boot-check')):return
+            if renderer or check or cmd[-1].endswith('probes.py') or (len(cmd)>2 and cmd[2] in ('ntfs-status','ntfs-inspect','diagnose','rescue-list','boot-check','partition-map')):return
             self.notify(title+'\n\n'+self.buf.decode(errors='replace'))
             self.readout.verticalScrollBar().setValue(self.readout.verticalScrollBar().maximum())
         def done(code,status):
             output_ready()
+            p.deleteLater()
             self.busyState(False)
             text=self.buf.decode(errors='replace').strip()
             self.notify(title+'\n\n'+text)
             ok=code==0 and status==QProcess.ExitStatus.NormalExit
+            if action not in ('boot-check','diagnose') or not ok:
+                self.journal.add(action,'Completed' if ok else 'Review' if check else 'Failed')
             if check and status==QProcess.ExitStatus.NormalExit and text.startswith('Read only   /   '):
                 from checkview import CheckView
                 self.present(CheckView(text))
@@ -151,11 +161,16 @@ class Console(Workspace):
                     self.present(renderer(text))
                     cards=self.display.currentWidget().findChild(AccountTiles)
                     if cards:cards.setFocus()
-                if callback:callback(text)
+                if callback:
+                    try:callback(text)
+                    except (ValueError,TypeError,KeyError):
+                        self.journal.add(action,'Failed')
+                        self.notify('Invalid response. Rescan to retry.')
             else:self.readout.appendPlainText('Review the result above. Exit code '+str(code))
         def error(err):
             if err==QProcess.ProcessError.FailedToStart:
-                self.busyState(False);self.notify(p.errorString())
+                self.journal.add(action,'Failed')
+                self.busyState(False);self.notify(p.errorString());p.deleteLater()
         p.readyReadStandardOutput.connect(output_ready);p.finished.connect(done);p.errorOccurred.connect(error)
         p.start(cmd[0],cmd[1:])
         if data is not None:p.write(data)
@@ -266,10 +281,7 @@ class Console(Workspace):
         if self.busy:return
         self.scanExport.setEnabled(False)
         def finish(text):
-            try:
-                show_scan(self,json.loads(text))
-            except (TypeError,KeyError,ValueError):
-                self.notify('Invalid diagnostic result. Rescan to retry.')
+            show_scan(self,json.loads(text))
         cmd=['pkexec',helper,'diagnose'] if (runtime/'device').is_file() else [sys.executable,str(base/'probes.py')]
         self.task(cmd,'Reading sensors and drive health',finish)
 
@@ -281,11 +293,14 @@ class Console(Workspace):
         run(self,free)
 
     def exportHealth(self):
-        folder=QFileDialog.getExistingDirectory(self,'Save diagnostic report','/run/media/live')
+        self.saveReport('Diagnosis',self.lastScan.report(),self.scanStamp)
+
+    def saveReport(self,name,text,stamp):
+        folder=QFileDialog.getExistingDirectory(self,'Save report','/run/media/live')
         if not folder:return
-        path=Path(folder)/time.strftime('Diagnosis-%Y%m%d-%H%M%S.txt')
+        path=Path(folder)/time.strftime(name+'-%Y%m%d-%H%M%S.txt')
         try:
-            content=self.lastScan.report().encode()
+            content=text.encode()
             with path.open('xb') as f:
                 f.write(content)
                 f.flush()
@@ -293,9 +308,9 @@ class Console(Workspace):
             if path.read_bytes()!=content:
                 raise OSError('Report verification failed.')
         except OSError as e:
-            return QMessageBox.warning(self,'Save diagnostic report',str(e))
-        self.scanStamp.setText('SAVED   /   '+path.name)
-        self.scanStamp.setToolTip(str(path))
+            return QMessageBox.warning(self,'Save report',str(e))
+        stamp.setText('SAVED   /   '+path.name)
+        stamp.setToolTip(str(path))
 
     def inventory(self):
         from statusviews import HardwareView
@@ -313,6 +328,7 @@ class Console(Workspace):
             self.bar.set(v);self.notify('Verifying Linux system image    '+str(int(v*100))+'%')
         def end(t):
             self.busyState(False);self.notify(t)
+            self.journal.add('verify','Completed' if t.startswith('System image verified') else 'Failed')
             if t.startswith('System image verified'):self.bar.set(1)
             from checkview import VerifyView
             self.present(VerifyView(t))

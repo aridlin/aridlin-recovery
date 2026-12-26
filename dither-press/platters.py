@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QTimer, QRectF, QStorageInfo
 from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QWidget
 from volumes import classify
-from instruments import art, bg, cream, dark, font, leaf, line, mint, poly
+from instruments import reduced_motion, art, bg, cream, dark, font, leaf, line, mint, poly
 
 
 def volume_kind(path, vol=None):
@@ -34,7 +34,7 @@ class Platter(QWidget):
         self.identity = None
         self.spin = QTimer(self)
         self.spin.timeout.connect(self.rotate)
-        self.spin.start(65)
+        if not reduced_motion():self.spin.start(65)
 
     def setVolume(self, vol):
         # A selection change reuses the mount. Never inspect the filesystem

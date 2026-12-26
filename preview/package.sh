@@ -11,7 +11,7 @@ dst="$stage/$base"
 mkdir -p "$dst"/{preview,live,art}
 cp preview/{Aridlin-Preview,README.md} "$dst/"
 cp preview/{preview,browser,session,shell,samples,imaging}.py "$dst/preview/"
-cp live/{accountview,appcatalog,appview,bootfiles,bootview,checkview,diagnosis,healthview,memorytest,dumbass,fields,fileview,globe,instruments,ntfs_ui,platters,pressdialog,pressmenu,results,rescueview,rescuemap,statusviews,topology,volumes,workspace}.py live/globe.bin "$dst/live/"
+cp live/{accountview,appcatalog,appview,bootfiles,bootview,checkview,diagnosis,healthview,journal,journalview,memorytest,dumbass,fields,fileview,globe,guide,instruments,ntfs_ui,platters,pressdialog,pressmenu,results,rescueview,rescuemap,statusviews,topology,volumes,workspace}.py live/globe.bin "$dst/live/"
 cp art/{*.ttf,*.png,*.svg,*.txt} "$dst/art/"
 
 archive() {

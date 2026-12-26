@@ -66,6 +66,8 @@ def picker(parent,title,items,action,selected=''):
 
 class Preview(Workspace):
     def __init__(self):
+        from journal import Journal
+        self.journal=Journal()
         self.session=Session()
         self.started=time.monotonic()
         self.windowsOpen=[]
@@ -146,7 +148,9 @@ class Preview(Workspace):
                 self.session.put(path,'Preview only   /   '+app.name+' '+app.version)
                 results.append(f'{app.name}   /   Simulated portable copy   /   {path}')
                 if index+1<len(chosen):copy(index+1)
-                else:self.notify('\n'.join(results))
+                else:
+                    self.journal.add('apps-copy')
+                    self.notify('\n'.join(results))
             self.animate(f'{index+1}/{len(chosen)}   /   Copying '+app.name,completed)
         copy(0)
 
@@ -167,6 +171,7 @@ class Preview(Workspace):
             else:text+='Metadata and allocation tables checked.\nNo errors reported by this check.\n'
             text+=('Saved   /   ARIDLOG   /   '+', '.join(names) if names else 'Session only. No USB report requested.')
             for name in names:self.session.put(ROOT/'ARIDLOG'/name,text)
+            self.journal.add('check','Review' if volume.get('dirty') else 'Completed')
             self.session.record('Drive check',volume['label'])
             self.showResult(text,CheckView(text))
         self.animate('CHECKING   /   '+volume['label'],done)
@@ -196,6 +201,7 @@ class Preview(Workspace):
         if not confirm(self,'Confirm replacement','Keep the original file beside the replacement?','REPLACE'):return
         self.session.put(backup,old)
         self.session.put(path,'Restored from Archive / Reference / '+path.name)
+        self.journal.add('ntfs-repair')
         self.session.record('Replace file',volume['label'])
         self.animate('VERIFYING   /   '+path.name,lambda:self.instructions('VERIFIED\n'+str(path)+'\n\nBACKUP\n'+str(backup)))
 
@@ -236,6 +242,7 @@ class Preview(Workspace):
         if action<=2:state=('enabled' if action==1 else 'disabled')+state[len(state.split(';')[0]):]
         else:admin=action==3
         rows[index]=(rid,name,state,admin)
+        self.journal.add('accounts-change')
         self.session.record(actions[action-1],vol)
         self.listAccounts(index)
 
@@ -247,6 +254,7 @@ class Preview(Workspace):
         if not confirm(self,'Roll back',f'Restore {vol} from Archive / Backups / {key}?','RESTORE','history'):return
         self.session.accounts[vol]=rows
         history.pop()
+        self.journal.add('accounts-rollback')
         self.session.record('Rollback',vol)
         self.listAccounts()
 
@@ -273,10 +281,13 @@ class Preview(Workspace):
         run(self,13212057,simulate=True)
 
     def exportHealth(self):
-        name=time.strftime('Diagnosis-%Y%m%d-%H%M%S.txt')
-        self.session.put(ROOT/'ARIDLOG'/name,self.lastScan.report())
-        self.session.record('System diagnosis','ARIDLOG')
-        self.scanStamp.setText('SAVED   /   ARIDLOG   /   '+name)
+        self.saveReport('Diagnosis',self.lastScan.report(),self.scanStamp)
+
+    def saveReport(self,prefix,text,stamp):
+        name=time.strftime(prefix+'-%Y%m%d-%H%M%S.txt')
+        self.session.put(ROOT/'ARIDLOG'/name,text)
+        self.session.record(prefix,'ARIDLOG')
+        stamp.setText('SAVED   /   ARIDLOG   /   '+name)
 
     def inventory(self):
         pci='01:00.0 VGA controller: Radeon RX 7800 XT\n02:00.0 Network controller: Intel Wi-Fi 6E AX210\n03:00.0 Ethernet controller: Realtek 2.5GbE'
@@ -423,7 +434,10 @@ class Preview(Workspace):
                   'System Restore':'Restore points\n09:15    Before display driver update\n08:40    Before application install',
                   'Uninstall Updates':'Quality update    /    KB5062553\nFeature update    /    Windows 11 24H2'}[choice]
             return self.document(self,choice,text)
+        from journal import Journal
+        self.journal=Journal()
         self.session=Session()
+        self.lastScan=None
         self.relay.stop()
         self.parentPage=None
         self.back()

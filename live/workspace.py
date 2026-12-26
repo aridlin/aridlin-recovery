@@ -75,6 +75,24 @@ class Workspace(Frame):
             b=MenuKey(name,lambda n=i:self.openMenu(n),icon,f'{i:02}',self.navKeys)
             nav.addWidget(b,3)
             QShortcut(QKeySequence(str(i)),self.home,activated=lambda n=i:self.openMenu(n))
+        from journalview import page as journal_page
+        from guide import page as guided_page
+        def launch(button,page):
+            if self.busy or self.deck.currentIndex():return
+            self.origin=button
+            self.parentPage=None
+            page(self)
+            self.focusPage()
+        guide=Key('GUIDE',lambda:launch(guide,guided_page),'play',mini=True)
+        journal=Key('JOURNAL',lambda:launch(journal,journal_page),'history',mini=True)
+        motion=Key('',self.toggleMotion,'settings',mini=True)
+        self.motionKey=motion
+        self.motionLabel()
+        more=row(6)
+        for key,button in [('G',guide),('J',journal),('M',motion)]:
+            more.addWidget(button)
+            QShortcut(QKeySequence(key),self.home,activated=button.click)
+        nav.addLayout(more)
         nav.addSpacing(5)
 
         extras=self.extras()
@@ -124,6 +142,15 @@ class Workspace(Frame):
         self.globe.setVisible(not narrow or h>=660)
         factor=.14 if narrow else .075
         self.title.setFont(font(min(104,max(30,int((w-self.pad*2-18)*factor)),int(h*.097)),True,True))
+    def motionLabel(self):
+        self.motionKey.setText('STILL' if reduced_motion() else 'MOTION')
+        self.motionKey.setToolTip('Toggle reduced motion  /  M')
+
+    def toggleMotion(self):
+        set_reduced_motion(not reduced_motion())
+        self.motionLabel()
+        self.globe.updateMotion()
+
     def fitHeader(self):
         w=self.width()-(206 if self.relay.state!='off' else 0)
         self.brandName.setVisible(w>=470)

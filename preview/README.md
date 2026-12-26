@@ -22,3 +22,5 @@ Run `bash preview/package.sh /absolute/path/to/output` for the lightweight sourc
 Hardware → System diagnosis opens a virtual system with a pending-sector warning, an unavailable reader and a healthy NVMe drive. Filter the findings, save a report and open it from ARIDLOG. The RAM test in this preview is simulated.
 
 In Files & imaging, select a partition on the map or start Disk rescue. Pause the virtual job, check Archive in Files, then resume it with the same source. The preview never opens real disks.
+
+Press G for guided starting points, J for the recovery journal and M for reduced motion. The sample warning in System diagnosis selects the failing-disk guide. Reports are saved in the virtual ARIDLOG folder. In Windows tools, Boot check reflects the loader files present in the sample tree.

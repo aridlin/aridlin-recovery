@@ -190,7 +190,7 @@ Choose **Hardware → System diagnosis** for a read-only scan of the CPU, RAM ca
 
 Use **Monitor every 60 s** for repeat scans while the screen stays open. **Details** shows the structured measurements. **Save report** writes a new text report in a directory you choose and verifies the bytes. Keep reports private. Thermal warnings use the sensor's own critical limit. Battery capacity below 80% of design and available RAM below 256 MiB are review thresholds.
 
-**RAM test** runs one optional memtester pass over at most 128 MiB and one eighth of currently available RAM. It does not test all memory. Stop it to release the allocation. The [roadmap](ROADMAP.md) tracks wider diagnostics and recovery work.
+**RAM test** runs one optional memtester pass over at most 128 MiB and one eighth of currently available RAM, capped by the session’s memory lock limit. It does not test all memory. Stop it to release the allocation. The [roadmap](ROADMAP.md) tracks wider diagnostics and recovery work.
 
 ## Disk rescue and partition map
 
@@ -208,3 +208,11 @@ Only image files are supported in this workflow. Physical disks, power loss and 
 ## Windows boot check
 
 **Windows tools → Boot check** inspects unmounted NTFS volumes and FAT EFI system partitions read-only. It looks for Windows installations, loader files, the boot manager and the BCD registry header. It also reads the firmware's UEFI boot order when available. Encrypted, in-use and inaccessible volumes are reported separately. An unexpected header is a reason to investigate. The check cannot authenticate a file, parse the full BCD configuration or predict a successful boot. It makes no firmware or Windows changes.
+
+## Guide, journal and motion
+
+From Home, press **G** for six guided starting points or keep using the numbered tools directly. A storage warning in the latest system scan selects the failing-disk route. Check the actual device before acting. The guide opens existing tools and never starts a repair automatically.
+
+Press **J** for the session journal. The live console and Files share operation names, timestamps and outcomes in the live user's runtime directory. Refresh after work in another window. No file paths, names, credentials or command output are recorded in this timeline. It is separate from the verified backups and their audit records. Save a report on a persistent volume to keep the timeline across reboots. Without a private runtime directory, history is limited to the current process.
+
+Press **M** on Home to toggle reduced motion. Still mode pauses the globe, suppresses page wipes and reduces decorative motion in the console and newly opened Files windows. It leaves progress and warnings visible.

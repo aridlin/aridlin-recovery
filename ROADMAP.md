@@ -6,6 +6,19 @@ Aridlin Recovery should feel like one dedicated, offline-first recovery system. 
 
 At 4560ed5 the live desktop has hardware and network summaries, read-only drive checks, dual-pane Files, scoped account rollback estimates and a Linux picker for four portable Windows apps. The live package list includes ddrescue, TestDisk, rsync, smartmontools and nvme-cli. Packaging a tool is only the first step. Track the native workflow and its verification here. Earlier work includes #1, #2, #3, #4 and #5.
 
+### Implementation checkpoints
+
+Each checklist item below stays open until its full scope has been verified.
+
+| Stage | Available in the development checkout | Remaining validation or capability |
+| --- | --- | --- |
+| 1 · Diagnostics | System diagnosis, minute refresh, sensor and storage warnings, bounded RAM test, export | Physical SMART, NVMe, battery and thermal coverage, longer tests |
+| 2 · Storage | Interactive partition tree, disk-to-image ddrescue, map, pause, resume and SHA-256 | Physical failing disks, additional destination filesystems, cloning and migration |
+| 3 · Startup | Read-only installation discovery, EFI and BCD header checks, firmware order | Full BCD validation, EFI backups and guided repair |
+| 4 · Session | Six guided entry points, shared live journal, text export, reduced motion | Persistent sessions, Windows report import, richer recommendations and telemetry |
+
+The remaining checks include physical validation and power-loss recovery. Use the [test matrix](docs/validation.md) to record evidence.
+
 ### First priorities
 
 - [ ] **System diagnostics.** Run one read-only pass from Hardware. Identify CPU, GPU, USB devices and RAM. Read SMART and NVMe health, temperatures and battery condition. Flag warnings with the measurement and reason. Distinguish unavailable sensors from passed checks. Export the inventory and results. Offer memory testing separately with progress and cancellation.

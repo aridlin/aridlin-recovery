@@ -1,6 +1,7 @@
 """Rotating orthographic Earth with coastline data from Natural Earth (public domain).
 The only runtime dependency is PyQt6. See tools/make_globe.py for the projection.
 """
+from instruments import reduced_motion
 from functools import lru_cache
 from math import cos, sin, radians, pi
 from pathlib import Path
@@ -133,14 +134,21 @@ class Globe(QWidget):
 
     def showEvent(self,event):
         super().showEvent(event)
-        self._timer.start()
+        self.updateMotion()
+
+    def updateMotion(self):
+        if reduced_motion() or not self.isVisible():
+            self._timer.stop()
+        else:
+            self._timer.start()
+        self.update()
 
     def hideEvent(self,event):
         self._timer.stop()
         super().hideEvent(event)
 
     def paintEvent(self,event):
-        t = self._time.elapsed()/1000
+        t = 0 if reduced_motion() else self._time.elapsed()/1000
         side,tilt,roll,start,land,sea,frames = self._data
         frame = int(t*FPS)%len(frames)
         raw = zlib.decompress(frames[frame])

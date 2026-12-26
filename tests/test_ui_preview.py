@@ -92,7 +92,10 @@ def run():
         assert app.focusWidget().text()=='DISK RESCUE'
         key('Tab')
         key('Return')
-        from topology import Topology, ranges
+        from topology import Topology, ranges, describe
+        for parttype in ('0xef','C12A7328-F81F-11D2-BA4B-00A0C93EC93B'):
+            assert 'EFI system partition' in describe(dict(parttype=parttype,fstype='vfat',size=1234))
+        assert 'EFI system partition' not in describe(dict(parttype='0xc',fstype='vfat',size=1234))
         topo=w.display.currentWidget()
         assert isinstance(topo,Topology)
         assert len(list(ranges(topo.disks[0],620)))==3
@@ -193,6 +196,25 @@ def run():
         assert not w.relay.isVisible()
         w.back()
         QTest.qWait(40)
+        key('M')
+        assert not w.globe._timer.isActive()
+        key('G')
+        assert w.pageTitle.text()=='GUIDED RECOVERY'
+        assert app.focusWidget().currentText()=='Failing disk'
+        key('Tab')
+        key('Return')
+        assert w.pageTitle.text()=='DISK RESCUE'
+        key('Escape')
+        assert app.focusWidget().text()=='DISK RESCUE'
+        key('Escape')
+        key('J')
+        assert w.pageTitle.text()=='RECOVERY JOURNAL'
+        key('Return')
+        assert any(p.name.startswith('Journal-') and 'Disk rescue' in content
+                   for p,content in w.session.nodes.items())
+        key('Escape')
+        key('M')
+        assert w.globe._timer.isActive()
         b=w.openFiles()
         b.resize(1024,640)  # Show both columns even on the offscreen platform.
         QTest.qWait(60)
@@ -223,7 +245,7 @@ def run():
         assert term.execute('cat notes.txt')==w.session.nodes[path]
         assert term.execute('cat /etc/passwd')=='No such file or folder'
         assert 'Unknown command' in term.execute('shutdown')
-        assert not any(n in sys.modules for n in ('console','fileops','ntfs_repair','recovery_boot','relay','files'))
+        assert not any(n in sys.modules for n in ('console','fileops','ntfs_repair','recovery_boot','relay','files','probes','rescue','rescuejob','bootcheck'))
         b.close()
         w.close()
 
