@@ -278,7 +278,9 @@ class Files(FileView):
         self.setEnabled(False)
         self.job = Job(work)
         def done():
+            from journal import Journal
             error = self.job.error
+            Journal.live().add(title,'Failed' if error else 'Completed')
             self.job.deleteLater()
             self.job = None
             self.setEnabled(True)

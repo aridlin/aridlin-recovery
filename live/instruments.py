@@ -4,6 +4,18 @@ from PyQt6.QtCore import Qt, QRect, QPoint, QRectF, QPointF, QTimer, QSize, QEla
 from PyQt6.QtGui import QPainter,QColor,QPolygonF,QPen,QFont,QPixmap,QRegion
 from PyQt6.QtWidgets import QPushButton,QWidget,QSizePolicy
 from pathlib import Path
+import os
+
+
+def reduced_motion():
+    return os.environ.get('ARID_REDUCED_MOTION')=='1'
+
+
+def set_reduced_motion(enabled):
+    os.environ['ARID_REDUCED_MOTION']='1' if enabled else '0'
+
+
+
 art=Path(__file__).parent/'art'
 if not art.exists():art=art.parent.parent/'art'
 bg='#031c10'; dark='#092c1a'; leaf='#86ee76'; cream='#f4f1d9'; mint='#abcbab'; line='#216c41'
@@ -104,6 +116,7 @@ class Key(QPushButton):
         return self.underMouse() or self.hasFocus()
     def enterEvent(self,e):
         super().enterEvent(e)
+        if reduced_motion():return
         if not hasattr(self,'roll'):
             self.roll = QElapsedTimer()
             self.pulse = QTimer(self)
@@ -205,7 +218,7 @@ class Meter(QWidget):
         self.timer=QTimer(self);self.timer.timeout.connect(self.update)
     def set(self,value):
         self.val=value
-        if value<0:self.timer.start(50)
+        if value<0 and not reduced_motion():self.timer.start(50)
         else:self.timer.stop()
         self.update()
     def paintEvent(self,e):
@@ -214,7 +227,7 @@ class Meter(QWidget):
         p.fillRect(0,0,w,h,QColor(dark))
         p.drawTiledPixmap(0,0,w,h,tile(DOTS,2,line))
         if self.val<0:
-            p.drawTiledPixmap(pos,0,80,h,tile(RISING,5,leaf))
+            p.drawTiledPixmap(0 if reduced_motion() else pos,0,w if reduced_motion() else 80,h,tile(RISING,5,leaf))
         else:
             p.drawTiledPixmap(0,0,int(w*self.val),h,tile(DOTS,5,leaf))
         p.end()
@@ -257,6 +270,11 @@ class Frame(QWidget):
 class PressReveal(QWidget):
     """Sweep the previous page off the paper in staggered strips."""
     def __init__(self, target):
+        if reduced_motion():
+            super().__init__(target)
+            self.hide()
+            self.deleteLater()
+            return
         # A transparent page grabbed by itself gets the platform's window
         # color. Capture its composed backdrop before changing the stack.
         window = target.window()

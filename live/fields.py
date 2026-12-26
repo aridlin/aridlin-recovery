@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QEvent, QTimer, QObject
 from PyQt6.QtGui import QColor, QPainter, QRegion
 from PyQt6.QtWidgets import QComboBox, QLineEdit, QPlainTextEdit, QWidget
 from dumbass import tile, RISING, DOTS
-from instruments import leaf, line, mint, poly
+from instruments import reduced_motion, leaf, line, mint, poly
 
 
 class Edges(QWidget):
@@ -39,7 +39,7 @@ class Edges(QWidget):
             self.fit()
         if kind in (QEvent.Type.FocusIn,QEvent.Type.Enter):
             self.phase=0
-            self.timer.start(24)
+            if not reduced_motion():self.timer.start(24)
         if kind in (QEvent.Type.FocusOut,QEvent.Type.Leave):
             self.update()
         return False

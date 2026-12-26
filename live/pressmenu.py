@@ -4,7 +4,7 @@ from PyQt6.QtGui import QColor, QPainter, QPixmap, QRegion
 from PyQt6.QtWidgets import QMenu
 
 from dumbass import gradient, FALLING
-from instruments import art, bg, cream, dark, drawicon, font, leaf, line, poly
+from instruments import reduced_motion, art, bg, cream, dark, drawicon, font, leaf, line, poly
 
 
 class PressMenu(QMenu):
@@ -36,7 +36,7 @@ class PressMenu(QMenu):
 
     def startPrint(self):
         self.elapsed.start()
-        self.timer.start(16)
+        if not reduced_motion():self.timer.start(16)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -73,7 +73,7 @@ class PressMenu(QMenu):
             p.fillRect(r.left(),r.top(),3,r.height(),QColor(leaf))
             p.drawLine(r.right()-13,r.bottom(),r.right(),r.bottom())
 
-        phase = self.elapsed.elapsed()/210
+        phase = 1 if reduced_motion() else self.elapsed.elapsed()/210
         if phase < 1:
             edge = int((w+30)*phase*(2-phase))-30
             for y in range(2,43,4):
