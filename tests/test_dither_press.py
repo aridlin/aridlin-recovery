@@ -40,9 +40,11 @@ def check_kit(folder):
     app = application()
     gallery = Gallery()
     gallery.show()
+    assert QTest.qWaitForWindowExposed(gallery)
     gallery.open_lab()
     studio = gallery.studio
     studio.resize(840, 620)
+    assert QTest.qWaitForWindowActive(studio)
     app.processEvents()
     assert studio.isWindow() and studio.width() == 840
     assert studio.bar.geometry().right() < studio.bar.maximize.mapTo(studio, studio.bar.maximize.rect().topLeft()).x()
@@ -64,6 +66,7 @@ def check_kit(folder):
 
     dialog = Confirm(studio, 'REMOVE PROOF?', 'Remove this item?', 'REMOVE', 'delete', True)
     dialog.show()
+    assert QTest.qWaitForWindowActive(dialog)
     app.processEvents()
     assert dialog.focusWidget() is dialog.cancel
     QTest.keyClick(dialog.cancel, Qt.Key.Key_Return)
@@ -104,6 +107,8 @@ def check_kit(folder):
 
 if __name__ == '__main__':
     if len(sys.argv) == 2 and Path(sys.argv[1]).is_dir():
+        # A direct archive check must never overwrite the desktop clipboard.
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
         check_kit(sys.argv[1])
     else:
         unittest.main()
