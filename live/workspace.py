@@ -26,6 +26,8 @@ def note(layout,text):
     return text
 
 class Workspace(Frame):
+    desktop=False
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle('Aridlin Recovery')
@@ -39,19 +41,29 @@ class Workspace(Frame):
         head=row(13);self.head=head
         self.brandName=label('ARIDLIN',20,cream,True,True)
         head.addWidget(self.brandName);head.addStretch()
-        self.relay=self.createRelay()
-        head.addWidget(self.relay)
-        self.relay.changed.connect(self.syncRelay)
-        self.relayAction=None
+        self.relay=None
+        if not self.desktop:
+            self.relay=self.createRelay()
+            head.addWidget(self.relay)
+            self.relay.changed.connect(self.syncRelay)
+            self.relayAction=None
         self.hud=label('',13,leaf,True);head.addWidget(self.hud)
         head.addSpacing(15);self.clock=label('',14,cream,True);head.addWidget(self.clock)
-        terminal=Key('SHELL',self.terminal,'terminal',mini=True)
-        terminal.setFixedWidth(104)
-        terminal.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        head.addWidget(terminal)
-        QShortcut(QKeySequence('Ctrl+Alt+T'),self,activated=self.terminal)
-        power=Key('POWER',self.power,'power',mini=True);power.setFocusPolicy(Qt.FocusPolicy.TabFocus);power.setFixedWidth(104);head.addWidget(power)
-        self.headButtons = [terminal,power]
+        if self.desktop:
+            self.headButtons=[]
+        else:
+            terminal=Key('SHELL',self.terminal,'terminal',mini=True)
+            terminal.setFixedWidth(104)
+            terminal.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            head.addWidget(terminal)
+            QShortcut(QKeySequence('Ctrl+Alt+T'),self,activated=self.terminal)
+            power=Key('POWER',self.power,'power',mini=True);power.setFocusPolicy(Qt.FocusPolicy.TabFocus);power.setFixedWidth(104);head.addWidget(power)
+            self.headButtons = [terminal,power]
+        if hasattr(self,'displaySettings'):
+            self.displayButton=Key('DISPLAYS',self.displaySettings,'settings',mini=True)
+            head.insertWidget(head.count()-2,self.displayButton)
+            self.headButtons.insert(0,self.displayButton)
+            QShortcut(QKeySequence('D'),self,activated=self.displaySettings)
         for button in self.headButtons:
             button.setAccessibleName(button.text())
             button.setToolTip(button.text().title())
@@ -65,9 +77,7 @@ class Workspace(Frame):
         self.title.setMinimumWidth(0);self.title.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed)
         brand=QLabel();brand.setFixedHeight(8);brand.setPixmap(QPixmap(str(art/'press_rule.png')).scaled(196,8))
         nav.addWidget(brand);nav.addSpacing(8 if self.compact else 18)
-        self.actions=[('Drive check',self.disks,'disk'),('Files & imaging',self.files,'folder'),
-                      ('Hardware',self.hardware,'chip'),('Network & SSH',self.network,'net'),
-                      ('Windows tools',self.windows,'win')]
+        self.actions=self.homeActions()
         self.navKeys=[]
         self.origin=None
         self.parentPage=None
@@ -76,20 +86,24 @@ class Workspace(Frame):
             nav.addWidget(b,3)
             QShortcut(QKeySequence(str(i)),self.home,activated=lambda n=i:self.openMenu(n))
         from journalview import page as journal_page
-        from guide import page as guided_page
+
         def launch(button,page):
             if self.busy or self.deck.currentIndex():return
             self.origin=button
             self.parentPage=None
             page(self)
             self.focusPage()
-        guide=Key('GUIDE',lambda:launch(guide,guided_page),'play',mini=True)
+        if not self.desktop:
+            from guide import page as guided_page
+            guide=Key('GUIDE',lambda:launch(guide,guided_page),'play',mini=True)
         journal=Key('JOURNAL',lambda:launch(journal,journal_page),'history',mini=True)
         motion=Key('',self.toggleMotion,'settings',mini=True)
         self.motionKey=motion
         self.motionLabel()
         more=row(6)
-        for key,button in [('G',guide),('J',journal),('M',motion)]:
+        shortcuts=[('J',journal),('M',motion)]
+        if not self.desktop:shortcuts.insert(0,('G',guide))
+        for key,button in shortcuts:
             more.addWidget(button)
             QShortcut(QKeySequence(key),self.home,activated=button.click)
         nav.addLayout(more)
@@ -123,6 +137,11 @@ class Workspace(Frame):
         self.updateStats()
         QShortcut(QKeySequence('Escape'),self,activated=self.back)
         QShortcut(QKeySequence('Alt+Left'),self,activated=self.back)
+    def homeActions(self):
+        return [('Drive check',self.disks,'disk'),('Files & imaging',self.files,'folder'),
+                ('Hardware',self.hardware,'chip'),('Network & SSH',self.network,'net'),
+                ('Windows tools',self.windows,'win')]
+
     def resizeEvent(self,e):
         super().resizeEvent(e)
         if not hasattr(self,'splitHome'):return
@@ -152,13 +171,13 @@ class Workspace(Frame):
         self.globe.updateMotion()
 
     def fitHeader(self):
-        w=self.width()-(206 if self.relay.state!='off' else 0)
+        w=self.width()-(206 if self.relay and self.relay.state!='off' else 0)
         self.brandName.setVisible(w>=470)
         self.clock.setVisible(w>=570)
         self.hud.setVisible(w>=380)
         for button in self.headButtons:
-            button.setFixedWidth(44 if w<630 else 104)
-            button.setText('' if w<630 else button.accessibleName())
+            button.setFixedWidth(44 if w<630 or (len(self.headButtons)>2 and w<800) else 104)
+            button.setText('' if button.width()==44 else button.accessibleName())
     def fitPageTitle(self):
         available=max(492,self.width()-self.pad*2-12)-266
         size=min(32 if self.compact else 44,int(available/(.68*len(self.pageTitle.text()))))
@@ -501,5 +520,5 @@ def application():
     QPlainTextEdit {background:#062416;padding:14px;}
     QScrollBar:vertical {background:#031c10;width:10px;}
     QScrollBar::handle:vertical {background:#216c41;min-height:20px;}
-    """.replace("ARID_DROPDOWN",str(art/"dropdown.svg")))
+    """.replace("ARID_DROPDOWN",(art/"dropdown.svg").as_posix()))
     return app

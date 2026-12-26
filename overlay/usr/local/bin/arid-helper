@@ -25,15 +25,24 @@ checks={'ntfs':['ntfsfix','-n'],'vfat':['fsck.fat','-n'],'exfat':['fsck.exfat','
         'ext2':['e2fsck','-fn'],'ext3':['e2fsck','-fn'],'ext4':['e2fsck','-fn'],
         'btrfs':['btrfs','check','--readonly'],'xfs':['xfs_repair','-n']}
 def handoff(files):
+    return log_volume(files)
+
+def log_volume(files=None):
     part=boot+('p' if boot[-1].isdigit() else '')+'4'
     if not Path(part).is_block_device() or run('blkid','-s','LABEL','-o','value',part)!='ARIDLOG':
         raise ValueError('Write the image to a USB in raw mode for persistent reports.')
     if run('lsblk','-dnpo','PKNAME',part)!=boot or run('lsblk','-dnpo','MOUNTPOINT',part):
         raise ValueError('Unmount ARIDLOG in Disks and retry.')
     with tempfile.TemporaryDirectory(dir='/run') as directory:
-        run('mount','-t','vfat','-o','nodev,nosuid,noexec,umask=077,flush',part,directory)
+        flags='nodev,nosuid,noexec,umask=077,flush'
+        if files is None:flags+=',ro'
+        run('mount','-t','vfat','-o',flags,part,directory)
         try:
             path=Path(directory)
+            if files is None:
+                from displayprefs import decode
+                with (path/'DISPLAY.JSON').open('rb') as source:
+                    return decode(source.read(4097))
             for name,data in files.items():
                 with tempfile.NamedTemporaryFile(dir=path,delete=False) as tmp:
                     tmp.write(data)
@@ -311,6 +320,13 @@ def main(args):
         case ['accounts-list',dev]: accounts_list(dev)
         case ['accounts-verify',dev]: accounts_verify(dev)
         case ['accounts-change' | 'accounts-rollback' | 'accounts-space',dev]: accounts_change(dev,args[0])
+        case ['display-read']:
+            sys.path.insert(0,'/opt/arid')
+            print(json.dumps(log_volume()))
+        case ['display-save']:
+            sys.path.insert(0,'/opt/arid')
+            from displayprefs import encode,decode
+            handoff({'DISPLAY.JSON':encode(decode(sys.stdin.buffer.read(4097)))})
         case ['restart-recovery']:
             sys.path.insert(0,'/opt/arid')
             from recovery_boot import restart

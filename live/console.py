@@ -12,6 +12,7 @@ from results import AccountTiles, account_tiles, audit_rows, comparison, report
 from relay import RelaySwitch
 import fields
 import recovery_boot
+import displays
 base=Path(__file__).parent
 runtime=Path('/run/arid')
 media=runtime/'disc'
@@ -53,7 +54,15 @@ class Console(Workspace):
         from journal import Journal
         self.journal=Journal.live()
         self.listPermissions=set()
+        self.layoutConfig=displays.restore()
         super().__init__()
+
+    def displaySettings(self):
+        if self.busy or self.deck.currentIndex():return
+        self.origin=self.displayButton
+        self.parentPage=None
+        displays.page(self)
+        self.focusPage()
 
     def createRelay(self):
         return RelaySwitch(self,helper)
@@ -459,5 +468,12 @@ window=Console()
 if os.environ.get('XDG_SESSION_TYPE')=='x11': window.setWindowFlag(Qt.WindowType.FramelessWindowHint)
 if QApplication.platformName().startswith('wayland'):window.show()
 else:window.showMaximized()
+if window.layoutConfig:
+    def place():
+        try:
+            if displays.prefs.compatible(window.layoutConfig,displays.prefs.detect(displays.WAYLAND)):
+                displays.move_console(window,window.layoutConfig)
+        except displays.ERRORS:pass
+    QTimer.singleShot(500,place)
 window.setFocus()
 app.exec()

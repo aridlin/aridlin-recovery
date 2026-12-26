@@ -7,7 +7,7 @@ import stat
 
 ACTIONS={
     'diagnose':'System diagnosis', 'boot-check':'Windows boot check', 'check':'Drive check',
-    'verify':'Live image verification', 'rescue-image':'Disk rescue', 'apps-copy':'Portable apps',
+    'checksum':'File checksum', 'verify':'Live image verification', 'rescue-image':'Disk rescue', 'apps-copy':'Portable apps',
     'ntfs-bat':'Windows follow-up', 'ntfs-repair':'Boot file replacement',
     'accounts-change':'Account change and backup', 'accounts-rollback':'Account rollback',
     'browse':'Read-only mount', 'memory':'Memory test', 'network':'Network test',

@@ -8,6 +8,18 @@ Boot a PC from USB, check a drive, copy files and carry the results back into Wi
 
 The native Qt console runs in Hyprland. The Earth rotates using locally stored coastline data. The desktop works offline and includes a basic graphics option for machines that need software rendering.
 
+## Desktop diagnostics on Windows and Linux
+
+[Aridlin Desktop](desktop/) checks the running computer. Select a disk or partition for a drive check, run system diagnosis, explore the partition map, review network links or compare a file with its SHA-256 digest. The header doubles as a draggable title bar. Double-click to maximize or restore. Offline repairs still require the recovery USB.
+
+## Live USB display settings
+
+On Home, press **D** or select **Displays**. Use **Earlier** and **Later** to order active outputs from left to right or top to bottom. Choose a scale per display in Hyprland. **Console here** selects the screen for the recovery window. **Apply** changes this session. Keep the new layout within 15 seconds or the previous arrangement returns. Use **Rescan** after connecting or removing a display.
+
+**Save to USB** applies the changes and writes the layout and reduced-motion preference to `ARIDLOG/DISPLAY.JSON`. This requires a writable, raw-flashed USB with ARIDLOG unmounted. A different set of connector names or resolutions leaves the detected layout in place. The motion setting can still follow you to another machine. Basic X11 mode supports positioning at 100% scale.
+
+The globe uses 400, 800 and 1,600-pixel coastline masks. The dither pattern is drawn at the output pixel density so moving a window between different scales keeps the dots sharp.
+
 ## Try the interface on Linux
 
 [Download the x86-64 preview](https://github.com/aridlin/aridlin-recovery/releases/download/v0.4.0-preview.1/Aridlin-Preview-Linux-x86_64.tar.gz), extract it and run `./Aridlin-Preview`. Explore the desktop, copy files, save reports and try account changes and rollback. Sample drives and accounts reset on exit. No USB stick or administrator access is needed. A [smaller Python version and checksums](https://github.com/aridlin/aridlin-recovery/releases/tag/v0.4.0-preview.1) are also available.

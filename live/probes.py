@@ -74,11 +74,12 @@ def batteries(root):
                    cycles=number(folder/'cycle_count'))
 
 
-def smart(name):
+def smart(name, *, authorize=False):
     # No device paths, flags or commands supplied by the UI. Do not start a test.
     if not re.fullmatch(r'(?:sd[a-z]+|nvme[0-9]+n[0-9]+|hd[a-z]+)',name):
         return {}
-    code, text = command('smartctl','-j','-n','standby','-H','-A','/dev/'+name,timeout=8)
+    prefix = ('/usr/bin/pkexec','/usr/bin/smartctl') if authorize else ('smartctl',)
+    code, text = command(*prefix,'-j','-n','standby','-H','-A','/dev/'+name,timeout=90 if authorize else 8)
     if code < 0:
         return {}
     try:

@@ -32,3 +32,8 @@ hl.bind("SUPER + J",hl.dsp.layout("togglesplit"))
 for _,direction in ipairs({"left","right","up","down"}) do
     hl.bind("SUPER + "..direction,hl.dsp.focus({direction=direction}))
 end
+
+-- Place a tiled tool on an adjacent display without dragging it.
+for _,direction in ipairs({"left","right","up","down"}) do
+    hl.bind("SUPER + SHIFT + "..direction,hl.dsp.window.move({direction=direction}))
+end

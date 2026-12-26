@@ -22,6 +22,10 @@ def size(value):
 def drive(d):
     data = d['health']
     name = '  /  '.join(filter(None,[d['name'],d.get('model'),size(d['size'])]))
+    if 'windows' in data:
+        status=data['windows'] or 'Unknown'
+        state={'Healthy':'PASS','Warning':'REVIEW','Unhealthy':'REVIEW'}.get(status,'UNKNOWN')
+        return Finding('Storage',name,'Windows storage health   /   '+status,state)
     facts, warnings = [], []
     if data.get('passed') is False or data.get('exit',0) & 8:
         warnings.append('SMART failure')
@@ -51,7 +55,7 @@ def drive(d):
 
 def findings(data):
     yield Finding('System',data.get('cpu') or 'CPU unavailable',
-                  f"{data['threads']} threads   /   {data['firmware']}   /   Linux {data['kernel']}",
+                  f"{data['threads']} threads   /   {data['firmware']}   /   {data.get('os','Linux')} {data['kernel']}",
                   'INFO' if data.get('cpu') else 'UNKNOWN')
     mem = data['memory']
     if 'MemTotal' in mem and 'MemAvailable' in mem:

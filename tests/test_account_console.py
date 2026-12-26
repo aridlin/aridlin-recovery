@@ -39,6 +39,14 @@ def check_console():
         window = console['window']
         window.showNormal()
         window.resize(800,600)
+        QApplication.processEvents()
+        assert window.displayButton.isVisible()
+        outputs=[dict(name='DP-1',width=1920,height=1080,scale=100,x=0,y=0,active=True),
+                 dict(name='DP-2',width=1280,height=800,scale=100,x=1920,y=0,active=False)]
+        with patch.object(console['displays'].prefs,'detect',return_value=outputs):
+            window.displayButton.click()
+            assert window.display.currentWidget().count()==2
+            window.back()
         with patch.object(window,'rescan'):
             window.accounts()
         for path in ('/dev/sample','/dev/other'):

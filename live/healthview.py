@@ -123,7 +123,7 @@ def diagnosis_page(console):
     row.addWidget(refresh)
     export=Key('SAVE REPORT',console.exportHealth,'file',mini=True)
     row.addWidget(export)
-    row.addWidget(Key('RAM TEST',console.memoryTest,'chip',mini=True))
+    if getattr(console,'memoryTest',None):row.addWidget(Key('RAM TEST',console.memoryTest,'chip',mini=True))
     box.addLayout(row)
     status=QHBoxLayout()
     stamp=caption('READ ONLY',12)

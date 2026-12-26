@@ -13,4 +13,11 @@ Record firmware, hardware model, connection type, build and outcome for each run
 | Rollback | Automated fixture coverage only for this development pass. | Verify backups and Windows outcomes before and after interrupted writes, then test refusal after unrelated changes |
 | Releases | Development checks use a verified public 0.4.1 base with a development initramfs. | Build the final release, verify signed downloads, run the full hardware matrix |
 
-The VM checks used local kernel and initramfs injection. They do not establish that a newly built release ISO boots. The preview uses its own in-memory models.
+The initial diagnostics and rescue checks used local kernel and initramfs injection. The preview uses its own in-memory models.
+
+### Desktop and display checks
+
+- The Windows x64 archive launched from a read-only test disc in an offline Windows 11 guest. Drive check identified the virtual disk and NTFS partition, reported Windows storage health and displayed available space. The rebuilt launcher displayed the custom header. Elevated CHKDSK still needs a native run.
+- The packaged Linux UI opened all five tools offscreen. The controls test exercised minimize, maximize, restore and close. A 3840 × 2160 render selected the 1,600-pixel coastline. Physical window movement across mixed-DPI displays remains to be tested.
+- A disposable USB overlay retained 125% scale and reduced motion on reboot. A second virtual Hyprland output exercised the stacked layout at 100% and 200% scale. That layout also survived a restart. These checks used a development initramfs. Test hardware hot-plug, docks and physical X11 monitors separately.
+- The local development ISO repacked the verified 0.4.1 base, including its offline payloads. The final image passed the repository verifier, booted as a USB in a UEFI VM and opened Display settings from Home.
