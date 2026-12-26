@@ -320,6 +320,10 @@ class Workspace(Frame):
         box=self.page('Files & imaging')
         note(box,'To copy from a source without writing to it, choose Drive check and Open read only first.')
         rail(box,('FILES',self.openFiles,'folder','',True),('DISK IMAGES',self.diskImages,'disk'),('GPARTED',self.partitionEditor,'chip'))
+        from rescueview import page as rescue_page
+        from topology import page as topology_page
+        rail(box,('DISK RESCUE',lambda:self.nested(lambda:rescue_page(self),self.files,'DISK RESCUE'),'disk'),
+             ('PARTITION MAP',lambda:self.nested(lambda:topology_page(self),self.files,'PARTITION MAP'),'settings'))
         self.instructions('FILES\nCopy recovered files to a different physical disk. The live home folder is cleared on shutdown.\n\nDISK IMAGES\nSelect the source in Disks and choose Create Disk Image from the drive menu. Use a different drive for the image.\n\nGPARTED\nReview the target and pending operations before applying partition changes.')
     def hardware(self):
         box=self.page('Hardware')

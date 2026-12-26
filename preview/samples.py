@@ -10,7 +10,7 @@ def system():
         batteries=[], disks=[
           dict(name='nvme0n1',type='disk',model='Studio NVMe',size=477<<30,tran='nvme',
                health=dict(passed=True,percentage_used=8,temperature=34,available_spare=100),
-               children=[dict(name='nvme0n1p1',type='part',size=256<<20,start=2048,fstype='vfat'),
+               children=[dict(name='nvme0n1p1',type='part',size=256<<20,start=2048,fstype='vfat',parttype='c12a7328-f81f-11d2-ba4b-00a0c93ec93b'),
                          dict(name='nvme0n1p2',type='part',size=16<<20,start=526336,fstype=None),
                          dict(name='nvme0n1p3',type='part',size=476<<30,start=559104,fstype='ntfs')]),
           dict(name='sda',type='disk',model='Studio',size=932<<30,tran='usb',
@@ -21,3 +21,10 @@ def system():
                children=[dict(name='sdb1',type='part',size=(2<<40)-(1<<20),start=2048,fstype='ext4')]),
           dict(name='mmcblk0',type='disk',model='Camera',size=64<<30,tran='sd',health={},
                children=[dict(name='mmcblk0p1',type='part',size=(64<<30)-(1<<20),start=2048,fstype='exfat')])])
+
+
+def rescue_devices():
+    sources=[]
+    for disk in system()['disks'][:3]:
+        sources.append({k:disk[k] for k in ('name','model','size')} | dict(parent=disk['name']))
+    return dict(sources=sources,destinations=[dict(name='sdb1',model='Archive',size=2<<40,parent='sdb')])

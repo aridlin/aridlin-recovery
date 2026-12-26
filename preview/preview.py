@@ -339,6 +339,23 @@ class Preview(Workspace):
         box.exec()
         box.deleteLater()
 
+    def partitionMap(self):
+        from topology import show
+        from samples import system
+        show(self,system()['disks'])
+
+    def rescueList(self):
+        from samples import rescue_devices
+        from rescueview import devices
+        devices(self,rescue_devices())
+
+    def runRescue(self,request):
+        from imaging import start
+        start(self,request)
+
+    def pauseRescue(self):
+        self.stopImage()
+
     def diskImages(self,parent=None):
         parent=parent or self
         name=picker(parent,'Disk images',[d['label']+'    /    '+d['size'] for d in DRIVES],'CREATE IMAGE')

@@ -68,6 +68,25 @@ class Console(Workspace):
     def openFiles(self):
         self.external(sys.executable,str(base/'files.py'))
 
+    def partitionMap(self):
+        from topology import show
+        from probes import topology as disks
+        show(self,disks())
+
+    def rescueList(self):
+        import rescueview
+        self.rescueStart.setEnabled(False)
+        self.rescueResume.setEnabled(False)
+        self.task(['pkexec',helper,'rescue-list'],'Checking disk availability',
+                  lambda text:rescueview.devices(self,json.loads(text)))
+
+    def runRescue(self,request):
+        from rescuejob import start
+        start(self,helper,request)
+
+    def pauseRescue(self):
+        if self.imager:self.imager.closeWriteChannel()
+
     def diskImages(self):
         self.external('gnome-disks')
 

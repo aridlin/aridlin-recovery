@@ -20,3 +20,5 @@ Run `bash preview/package.sh /absolute/path/to/output` for the lightweight sourc
 [PyQt6](https://pypi.org/project/PyQt6/6.8.1/#files), [Qt](https://download.qt.io/archive/qt/6.8/6.8.2/), [SIP](https://pypi.org/project/PyQt6-sip/), [CPython](https://github.com/astral-sh/python-build-standalone) and ICU are third-party components. Runtime notices are included in the bundled edition. Font licenses are in art. The globe uses Natural Earth public domain coastline data.
 
 Hardware → System diagnosis opens a virtual system with a pending-sector warning, an unavailable reader and a healthy NVMe drive. Filter the findings, save a report and open it from ARIDLOG. The RAM test in this preview is simulated.
+
+In Files & imaging, select a partition on the map or start Disk rescue. Pause the virtual job, check Archive in Files, then resume it with the same source. The preview never opens real disks.

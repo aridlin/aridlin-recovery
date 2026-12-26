@@ -191,3 +191,16 @@ Choose **Hardware → System diagnosis** for a read-only scan of the CPU, RAM ca
 Use **Monitor every 60 s** for repeat scans while the screen stays open. **Details** shows the structured measurements. **Save report** writes a new text report in a directory you choose and verifies the bytes. Keep reports private. Thermal warnings use the sensor's own critical limit. Battery capacity below 80% of design and available RAM below 256 MiB are review thresholds.
 
 **RAM test** runs one optional memtester pass over at most 128 MiB and one eighth of currently available RAM. It does not test all memory. Stop it to release the allocation. The [roadmap](ROADMAP.md) tracks wider diagnostics and recovery work.
+
+## Disk rescue and partition map
+
+In **Files & imaging → Partition map**, pick a disk and select a segment or move through the device rows with the keyboard. Tiny partitions are enlarged so they can be selected. The rows show sizes and start sectors. The tree describes what Linux can currently see, including detected RAID members, LVM, BitLocker and LUKS. It does not activate arrays or unlock volumes.
+
+**Disk rescue** is an experimental disk-to-image workflow. Use a trusted, separate ext4 partition with free space for the whole source plus 64 MiB. Unmount every volume on both disks. The live USB is excluded. Disks need a distinguishable serial number or WWN. Review both device names and sizes carefully.
+
+1. Choose **New image** to run a GNU ddrescue pass without scraping. The source opens read-only. The target partition mounts privately for the copy. No formatting is performed.
+2. **Pause** requests a clean stop. Wait for the map to be saved and the operation to finish before unplugging anything. Keep the private, root-owned `Aridlin-Rescue-*` directory intact, including `source.json`, `image.raw` and `rescue.map`. Protect the destination as carefully as the original.
+3. **Resume** uses the map and retries bad sectors once. Only resume with the unchanged source and destination. Matching drive identifiers do not prove file contents are unchanged. Inconsistent or missing maps require manual review. Unreadable areas are shown separately.
+4. A complete map and correct length trigger a full SHA-256 read of the output. Use `sha256sum -c image.sha256` in the rescue directory for later integrity checks. The digest covers the image. The source is not reread for comparison.
+
+Only image files are supported in this workflow. Physical disks, power loss and defective media still need validation. Automated tests use disposable files. To include the interruption test, install GNU ddrescue on the development host.

@@ -77,6 +77,29 @@ def run():
         key('Return')
         assert w.pageTitle.text()=='FILES & IMAGING'
         check_focus('FILES','DISK IMAGES')
+        next(b for b in w.control.findChildren(Key) if b.text()=='DISK RESCUE').click()
+        with patch('rescueview.Sheet.exec',return_value=1):
+            w.rescueStart.click()
+            QTest.qWait(170)
+            assert w.busy and w.rescuePanel.pause.isEnabled()
+            w.rescuePanel.pause.click()
+            assert not w.busy and 'PAUSED' in w.rescuePanel.status.text()
+            assert volume/'Archive/Aridlin-Rescue-nvme0n1/rescue.map' in w.session.nodes
+            w.rescueResume.click()
+            assert w.busy
+            w.rescuePanel.pause.click()
+        key('Escape')
+        assert app.focusWidget().text()=='DISK RESCUE'
+        key('Tab')
+        key('Return')
+        from topology import Topology, ranges
+        topo=w.display.currentWidget()
+        assert isinstance(topo,Topology)
+        assert len(list(ranges(topo.disks[0],620)))==3
+        assert topo.rows.count()==4
+        w.diskPicker.setCurrentIndex(1)
+        assert topo.rows.count()==2
+        key('Escape')
         key('Escape')
         assert w.navKeys[1].hasFocus()
         key('End')

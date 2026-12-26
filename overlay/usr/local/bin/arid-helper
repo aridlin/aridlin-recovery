@@ -273,6 +273,13 @@ def start_ssh(key):
     print('Live Linux SSH enabled for relay until you stop it or restart.\nUser key  '+fingerprint+'\nHost key  '+host)
 def main(args):
     match args:
+        case ['rescue-list'] | ['rescue-image']:
+            sys.path.insert(0,'/opt/arid')
+            import rescue
+            if args[0]=='rescue-list':
+                print(json.dumps(rescue.inventory(boot)))
+            else:
+                rescue.dispatch(boot)
         case ['diagnose']:
             sys.path.insert(0,'/opt/arid')
             from probes import collect
