@@ -2,7 +2,7 @@
 
 Requires numpy and pycairo only on the build host. Made with Natural Earth.
 Map data from https://www.naturalearthdata.com/ (public domain).
-Run python tools/make_globe.py [path/to/ne_50m_land.geojson]
+Run python tools/make_globe.py path/to/ne_50m_land.geojson [400|800|1600]
 """
 from pathlib import Path
 import hashlib
@@ -19,7 +19,7 @@ url = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geo
 source = Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else urllib.request.urlopen(url,timeout=60).read()
 if hashlib.sha256(source).hexdigest() != 'e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b':
     raise ValueError('Unexpected Natural Earth data version')
-# Rasterize polygons on an equirectangular map sampled at 4x display resolution.
+# Rasterize polygons on an equirectangular map with 16 samples per degree.
 resolution = 5760
 surface = cairo.ImageSurface(cairo.FORMAT_A8, resolution, resolution//2)
 ctx = cairo.Context(surface)
@@ -38,7 +38,9 @@ for feature in json.loads(source)['features']:
         ctx.fill()
 earth = np.frombuffer(surface.get_data(),dtype=np.uint8).reshape((resolution//2,resolution))
 
-size = 400
+size = int(sys.argv[2]) if len(sys.argv)>2 else 400
+if size not in (400,800,1600):
+    raise ValueError('Choose a supported globe diameter in physical pixels')
 frames = 720
 tilt,roll,start = 20,13,16
 # Trace each visible pixel back to a normal on the sphere and undo camera pose.
@@ -58,21 +60,17 @@ lats = np.clip((resolution*(.25-lat/(2*np.pi))).astype('int32'),0,resolution//2-
 # Directional key from upper left, with a thin strip of grazing light.
 diffuse = np.maximum(0,-.55*x+.52*y+.65*z)
 light = np.clip(.12+.84*diffuse + .38*(1-z)**5,0,1)
-bayer = np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])
-dither = (bayer[row%4,col%4]+.5)/16
-dots = (row%3==0) & (col%3==0)
-land = np.select([light>dither+.31,light>dither-.14,light>dither-.34],[6,4,2],default=1)
-sea = np.select([dots & (light>.54),dots,light>.52+dither*.7],[3,2,1],default=0)
-sea = np.where(z<.13,3,sea)
-out = Path(__file__).resolve().parents[1] / 'live/globe.bin'
+# Leave the screen pattern for runtime to keep it aligned to display pixels.
+# Values 254 and 255 mark the grazing light and transparent areas.
+shade=np.where(disc,np.where(z<.13,254,light*253),255).astype(np.uint8)
+out = Path(__file__).resolve().parents[1] / 'live' / ('globe.bin' if size==400 else f'globe-{size}.bin')
 with out.open('wb') as f:
     f.write(struct.pack('<5H',size,frames,tilt,roll,start))
     def record(data):
         packed = zlib.compress(data, 4)
         f.write(struct.pack('<I', len(packed)))
         f.write(packed)
-    for layer in land,sea:
-        record(np.where(disc,layer,7).astype(np.uint8))
+    record(shade)
     # A packed one-bit silhouette per frame keeps the boot medium small.
     for i in range(frames):
         visible = earth[lats,(lons-i*resolution//frames)%resolution]
