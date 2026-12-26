@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPlainTextEdit, QStyledItemDelegate,
                              QVBoxLayout, QWidget, QStyle)
 from components import label
-from directory import readable
+from directory import readable, PREVIEW_TYPES, IMAGE
 from instruments import Key, font, bg, cream, dark, line, mint, leaf
 from media import FFMPEG, MOVIE, Thumbnails, kind, video_args
 from pressdialog import PressDialog
@@ -25,57 +25,60 @@ def caption(r):
     return date+'    /    '+('FOLDER' if r.folder else readable(r.size))
 
 
-def arrange(width, sizes):
-    """Fit one or two previews at a time, keeping source order and aspect."""
-    cells=[]
-    room=max(100,width-46)
-    n=0
-    while n<len(sizes):
-        a=sizes[n]
-        ratio=a.width()/a.height()
-        b=sizes[n+1] if n+1<len(sizes) else None
-        paired=b is not None and room>=352 and (room-15)/(ratio+b.width()/b.height())>=100
-        if not paired:
-            bounds=QSize(room,min(253,max(120,round(room*.54))))
-            size=a.scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1,1))
-            if a.width()<size.width():
-                size=a
-            gap=room-size.width()
-            x=32+round(gap*(.22 if n%2==0 else .70))
-            height=max(88,size.height()+22)
-            cells.append((height,QRect(x,(height-size.height())//2,size.width(),size.height()),False))
-            n+=1
-            continue
-        # The narrower image can sit higher or lower in the same band. Leave
-        # an uninterrupted return path for the connector to the far image.
-        r2=b.width()/b.height()
-        w1=round((room-16)*ratio/(ratio+r2))
-        w2=room-16-w1
-        limit=min(244,round(room*.50))
-        def fit(size,w):
-            bounds=QSize(min(size.width(),max(1,w)),min(size.height(),limit))
-            return size.scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1,1))
-        w1=max(1,w1)
-        w2=max(1,w2)
-        s1=fit(a,w1)
-        s2=fit(b,w2)
-        # Reclaim the space left by a small icon or a tall portrait.
-        if s1.width()<w1:
-            s2=fit(b,room-s1.width()-16)
-        elif s2.width()<w2:
-            s1=fit(a,room-s2.width()-16)
-        slack=max(0,room-s1.width()-s2.width()-16)
-        x1=32+slack//4
-        x2=x1+s1.width()+16+slack//3
-        shift=12+round(18*abs(ratio-r2)/(ratio+r2))
-        height=max(154,s1.height()+shift+24,s2.height()+shift+22)
-        top=height//2
-        y1=max(6,(top-s1.height())//2+top//3)
-        y2=min(height-s2.height()-8,top+(top-s2.height())//2)
-        cells.append((top,QRect(x1,y1,s1.width(),s1.height()),False))
-        cells.append((height-top,QRect(x2,y2-top,s2.width(),s2.height()),True))
-        n+=2
-    return cells
+def arrange(width,height,items):
+    """Fit visible thumbnails in ordered bands, anchored to their detail rows.
+
+    Each item contains its row centre and intrinsic bitmap size. Keep the spare
+    space near its source. In dense stretches, route later connectors below
+    the first picture so none of them run through a preview.
+    """
+    if not items or width<60 or height<12:
+        return []
+    room=width-45
+    groups=[]
+    i=0
+    while i<len(items):
+        group=[items[i]]
+        i+=1
+        limit=3 if room>=420 else 2 if room>=190 else 1
+        while i<len(items) and len(group)<limit and items[i][0]-group[-1][0]<105:
+            group.append(items[i])
+            i+=1
+        gap=10
+        ratios=[max(.25,min(4,size.width()/size.height())) for _,size in group]
+        space=room-gap*(len(group)-1)
+        widths=[max(1,int(space*r/sum(ratios))) for r in ratios]
+        ideal=max(min(245,size.height(),w*size.height()/size.width()) for w,(_,size) in zip(widths,group))
+        groups.append((group,widths,max(32,round(ideal)+22)))
+    # Reserve enough room for every group before placing the first one.
+    total=sum(g[2] for g in groups)
+    top=0
+    result=[]
+    heights=[min(ideal,height*ideal//total) for _,_,ideal in groups]
+    left=height-sum(heights)
+    for (group,widths,_),band in zip(groups,heights):
+        centre=(group[0][0]+group[-1][0])//2
+        y=max(top,min(centre-band//2,top+left))
+        left-=y-top
+        top=y+band
+        pad=min(14,max(2,band//5))
+        sizes=[]
+        for w,(_,size) in zip(widths,group):
+            bounds=QSize(min(size.width(),w),max(1,min(size.height(),band-2*pad)))
+            sizes.append(size.scaled(bounds,Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1,1)))
+        slack=room-sum(s.width() for s in sizes)
+        step=slack//(len(group)+1)
+        x=34+step
+        for n,size in enumerate(sizes):
+            offset=(band-size.height())//2
+            if len(group)>1:
+                offset+=(n-1)*max(0,offset-pad)//2
+            box=QRect(QPoint(x,y+offset),size)
+            # Later columns need their own track below the previous column.
+            track=y+band-2-(len(group)-1-n)*max(1,pad//2)
+            result.append((box,n>0,track))
+            x+=size.width()+step
+    return result
 
 
 class Details(QStyledItemDelegate):
@@ -84,7 +87,7 @@ class Details(QStyledItemDelegate):
         self.pane=pane
 
     def sizeHint(self,option,index):
-        return QSize(95,53)
+        return QSize(95,32 if self.pane.compact else 53)
 
     def paint(self,p,option,index):
         row=self.pane.model.rows[index.row()]
@@ -99,6 +102,12 @@ class Details(QStyledItemDelegate):
         x=box.x()+8
         y=box.center().y()
         if col==0:
+            if self.pane.model.mixed and box.width()>160:
+                p.setPen(QColor(leaf if active else mint))
+                p.setFont(font(11,True))
+                number=f'{index.row()+1:02}'
+                p.drawText(x,y+4,number)
+                x+=max(28,p.fontMetrics().horizontalAdvance(number)+8)
             if active:
                 p.fillRect(box.x(),y-16,3,32,QColor(leaf))
             art=index.data(Qt.ItemDataRole.DecorationRole)
@@ -129,6 +138,10 @@ class Details(QStyledItemDelegate):
         else:
             date=QDateTime.fromMSecsSinceEpoch(row.modified//1000000)
             name,subtitle=date.toString('dd MMM yyyy'),date.toString('HH:mm:ss')
+        if self.pane.compact:
+            if col==3:name=date.toString('dd MMM yy  HH:mm')
+            if not col and change:name=change.upper()+'  '+name
+            subtitle=''
         width=max(0,box.right()-x-4)
         p.setPen(QColor(leaf if active else cream))
         p.setFont(font(14 if not col else 12,not col))
@@ -140,56 +153,16 @@ class Details(QStyledItemDelegate):
         p.restore()
 
 
-class LinkedRow(QStyledItemDelegate):
-    def __init__(self,rail):
-        super().__init__(rail)
-        self.rail=rail
-
-    def sizeHint(self,option,index):
-        return QSize(100,self.rail.cells[index.row()][0] if index.row()<len(self.rail.cells) else 82)
-
-    def paint(self,p,option,index):
-        if index.column()!=0:return
-        r=self.rail.pane.model.rows[index.row()]
-        box=option.rect
-        p.save()
-        selected=bool(option.state & QStyle.StateFlag.State_Selected)
-        hover=bool(option.state & QStyle.StateFlag.State_MouseOver)
-        p.fillRect(box,QColor('#155835' if selected else dark if hover else '#062416'))
-        p.fillRect(box.x(),box.bottom(),box.width(),1,QColor(line))
-        if selected:
-            p.fillRect(box.x(),box.y()+4,3,box.height()-8,QColor(leaf))
-        y=box.center().y()
-        x=box.x()+10
-        p.setFont(font(11,True))
-        p.setPen(QColor(leaf if selected else mint))
-        p.drawText(x,y+4,f'{index.row()+1:02}')
-        x+=max(30,p.fontMetrics().horizontalAdvance(str(index.row()+1))+9)
-        self.rail.pane.model.icons[r.folder].paint(p,x,y-10,20,20)
-        x+=30
-        available=max(10,box.right()-x-18)
-        p.setFont(font(14,True))
-        p.setPen(QColor(leaf if selected else cream))
-        p.drawText(x,y-3,p.fontMetrics().elidedText(r.name,Qt.TextElideMode.ElideMiddle,available))
-        p.setPen(QColor(mint))
-        p.setFont(font(11))
-        p.drawText(x,y+16,p.fontMetrics().elidedText(caption(r),Qt.TextElideMode.ElideRight,available))
-        if not r.folder:
-            p.fillRect(box.right()-5,y-2,6,5,QColor(leaf if selected else mint))
-        p.restore()
-
-
 class Rail(QWidget):
     def __init__(self,pane):
         super().__init__()
         self.pane=pane
         self.drag_origin=None
+        self.hover=None
         self.setAccessibleName('Linked thumbnails')
-        self.setToolTip('Click the heading to cycle previews, videos and images    Ctrl+Shift+I')
-        self.cells=[]
+        self.setToolTip('Cycle previews, videos and images    Ctrl+Shift+I')
         self.original=Details(pane)
         pane.tree.setItemDelegate(self.original)
-        self.linked=LinkedRow(self)
         self.cache=Thumbnails.shared()
         self.cache.ready.connect(self.receive)
         self.visible_keys=set()
@@ -199,115 +172,94 @@ class Rail(QWidget):
         self.delay.timeout.connect(self.update)
         self.hide()
         pane.tree.verticalScrollBar().valueChanged.connect(self.scrolled)
-        pane.tree.selectionModel().selectionChanged.connect(self.update_view)
+        pane.tree.selectionModel().selectionChanged.connect(self.update)
         pane.model.updated.connect(self.reflow)
-        pane.tree.verticalScrollBar().rangeChanged.connect(self.more_if_near_end)
+        pane.model.modelReset.connect(self.reflow)
         self.setMouseTracking(True)
 
-    def update_view(self):
-        if self.isVisible():
-            self.update()
-
     def reflow(self):
-        model=self.pane.model
-        if not model.mixed:
-            return
-        self.hit=[]
-        self.cells=arrange(self.width(),[model.sizes[r] for r in model.rows])
-        self.pane.tree.doItemsLayout()
-        self.update()
+        self.hit.clear()
+        self.hover=None
+        self.visible_keys.clear()
+        if self.pane.model.mixed:
+            self.update()
 
     def resizeEvent(self,event):
         self.reflow()
 
     def mode(self,show):
-        tree=self.pane.tree
-        if show:
-            self.pane.model.set_mixed(True)
-        tree.setUniformRowHeights(not show)
-        tree.setItemDelegate(self.linked if show else self.original)
-        tree.setVerticalScrollMode(tree.ScrollMode.ScrollPerPixel if show else tree.ScrollMode.ScrollPerItem)
+        self.pane.model.mixed=show
+        self.pane.model.media=0
         self.setVisible(show)
         self.pane.columns()
-        if not show:
-            self.pane.model.set_mixed(False)
-        tree.doItemsLayout()
-        if tree.currentIndex().isValid():
-            tree.scrollTo(tree.currentIndex())
+        self.reflow()
 
     def scrolled(self):
         if self.isVisible():
-            self.delay.start(60)
-            self.update()
-            self.more_if_near_end()
-
-    def more_if_near_end(self):
-        bar=self.pane.tree.verticalScrollBar()
-        if self.isVisible() and bar.maximum()-bar.value()<self.height()*1.5:
-            self.pane.model.extend()
+            self.delay.start(55)
+            self.reflow()
 
     def receive(self,key):
         if key in self.visible_keys and self.isVisible():
             self.update()
 
+    def visible_previews(self):
+        tree=self.pane.tree
+        model=self.pane.model
+        view=tree.viewport()
+        first=tree.indexAt(QPoint(2,1))
+        if not first.isValid():return
+        types=(PREVIEW_TYPES,MOVIE,IMAGE)[model.media]
+        for n in range(first.row(),len(model.rows)):
+            index=model.index(n,0)
+            rect=tree.visualRect(index)
+            if rect.top()>=view.height():break
+            row=model.rows[n]
+            if not rect.intersects(view.rect()) or row.folder or row.suffix not in types:
+                continue
+            key=task(self.pane,n)
+            self.visible_keys.add(key)
+            value=self.cache.memory.get(key) if self.delay.isActive() else self.cache.request(key)
+            if value and not value[0].isNull():
+                yield n,min(view.height()-1,max(0,rect.center().y())),value[0]
+
     def paintEvent(self,event):
-        pane=self.pane
-        tree=pane.tree
+        tree=self.pane.tree
+        model=self.pane.model
         view=tree.viewport()
         start=view.geometry().top()+tree.y()-self.y()
         w=self.width()
         p=QPainter(self)
         p.fillRect(self.rect(),QColor(bg))
+        self.hit.clear()
+        self.visible_keys.clear()
+        entries=list(self.visible_previews())
         p.setFont(font(12,True))
         p.setPen(QColor(leaf))
-        model=pane.model
         title=('MIXED','VIDEOS','IMAGES')[model.media]
-        suffix='+' if model.has_more else ''
-        p.drawText(QRect(22,0,w-32,start),MIDDLE,f'{title}    /    {len(model.rows)}{suffix}')
+        p.drawText(QRect(22,0,w-32,start),MIDDLE,f'{title}    /    {len(entries)}')
         p.fillRect(22,start-3,w-25,1,QColor(line))
-        for x in range(max(w-65,20),w-8,6):
+        for x in range(max(w-65,145),w-8,6):
             p.drawLine(x,11,x-7,22)
-        p.setClipRect(0,start,w,view.height())
-        self.hit=[]
-        self.visible_keys.clear()
-        if not model.rows:
-            p.setPen(QColor(mint))
-            p.drawText(self.rect(),CENTRE,'READING…' if model.token or model.has_more else 'NO THUMBNAILS')
-        ix=tree.indexAt(QPoint(2,1))
-        if ix.isValid():
-            for n in range(max(0,ix.row()-1),min(len(model.rows),len(self.cells))):
-                index=model.index(n,0)
-                rect=tree.visualRect(index)
-                if rect.y()>view.height()+160:
-                    break
-                y=rect.y()+start
-                _,offset,far=self.cells[n]
-                tile=offset.translated(0,y)
-                if not rect.isValid() or tile.bottom()<start or tile.top()>=start+view.height():
-                    continue
-                key=task(pane,n)
-                self.visible_keys.add(key)
-                value=self.cache.memory.get(key) if self.delay.isActive() else self.cache.request(key)
-                if not value or value[0].isNull():
-                    continue
-                chosen=tree.selectionModel().isSelected(index)
-                color=QColor(leaf if chosen else '#57976b')
-                p.setPen(QPen(color,2 if chosen else 1))
-                centre=y+rect.height()//2
-                x=tile.left()
-                if far:
-                    low=y+rect.height()-4
-                    target=tile.left()+min(17,tile.width()//2)
-                    p.drawPolyline(QPoint(0,centre),QPoint(9,centre),QPoint(19,centre+10),
-                                   QPoint(19,low-6),QPoint(25,low),QPoint(target-4,low),
-                                   QPoint(target,low-4),QPoint(target,tile.bottom()))
-                else:
-                    joint=min(x-10,27)
-                    dest=tile.center().y()
-                    p.drawPolyline(QPoint(0,centre),QPoint(9,centre),QPoint(joint,dest),QPoint(x,dest))
-                p.fillRect(0,centre-2,4,5,color)
-                self.card(p,tile,n,model.rows[n],value[0],color,chosen)
-                self.hit.append((tile,n))
+        p.translate(0,start)
+        p.setClipRect(0,0,w,view.height())
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cells=arrange(w,view.height(),[(y,img.size()) for _,y,img in entries])
+        for (n,y,image),(box,side,track) in zip(entries,cells):
+            chosen=tree.selectionModel().isSelected(model.index(n,0))
+            color=QColor(leaf if chosen else cream if n==self.hover else '#57976b')
+            p.setPen(QPen(color,2 if chosen else 1))
+            end=box.center().y() if not side else track
+            points=[QPoint(0,y),QPoint(7,y),QPoint(28,end)]
+            if side:
+                x=box.center().x()
+                points.extend([QPoint(x,end),QPoint(x,box.bottom())])
+            else:
+                points.append(QPoint(box.left(),end))
+            p.drawPolyline(*points)
+            p.fillRect(0,y-2,4,5,color)
+            self.card(p,box,n,model.rows[n],image,color,chosen)
+            self.hit.append((box.translated(0,start),n))
         p.end()
 
     def card(self,p,box,n,row,image,color,chosen):
@@ -315,10 +267,12 @@ class Rail(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(box,QColor(dark))
         p.drawImage(box,image)
-        if box.width()>49 and box.height()>32:
+        if box.width()>29 and box.height()>32:
             p.setFont(font(11,True))
             ext=row.suffix[:7].upper()
-            tag=f' {n+1:02} / {ext} ' if box.width()>110 else f' {n+1:02} '
+            tag=f' {n+1:02} / {ext} ' if box.width()>110 else f'{n+1:02}'
+            if p.fontMetrics().horizontalAdvance(tag)+5>box.width():
+                tag=''
             badge=QRect(box.x(),box.y(),p.fontMetrics().horizontalAdvance(tag)+5,19)
             p.fillRect(badge,QColor(leaf if chosen else bg))
             p.setPen(QColor(bg if chosen else leaf))
@@ -332,9 +286,16 @@ class Rail(QWidget):
         return next((n for rect,n in self.hit if rect.contains(event.position().toPoint())
                      and n<len(self.pane.model.rows)),None)
 
+    def leaveEvent(self,event):
+        self.hover=None
+        self.update()
+
     def mouseMoveEvent(self,event):
+        row=self.at(event)
+        if self.hover!=row:
+            self.hover=row
+            self.update()
         if self.drag_origin is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            row=self.at(event)
             if row is not None and row!=self.drag_origin:
                 self.pane.tree.choose(row,self.drag_mods|Qt.KeyboardModifier.ShiftModifier)
                 self.drag_origin=row
@@ -363,10 +324,8 @@ class Rail(QWidget):
             self.pane.owner.preview()
 
     def wheelEvent(self,event):
-        bar=self.pane.tree.verticalScrollBar()
-        delta=event.pixelDelta().y() or int(event.angleDelta().y()*92/120)
-        bar.setValue(bar.value()-delta)
-        event.accept()
+        from PyQt6.QtWidgets import QApplication
+        QApplication.sendEvent(self.pane.tree.viewport(),event)
 
 
 class QuickLook(PressDialog):

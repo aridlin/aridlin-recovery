@@ -38,7 +38,6 @@ class ExplorerTree(Tree):
     def __init__(self):
         super().__init__()
         self.setSelectionBehavior(self.SelectionBehavior.SelectRows)
-        self.pending_all=False
         self.edge=QTimer(self)
         self.edge.setInterval(55)
         self.edge.timeout.connect(self.scroll_drag)
@@ -54,12 +53,10 @@ class ExplorerTree(Tree):
 
     def reset_selection(self):
         self.reset_gesture()
-        self.cancel_all()
         self.anchor=self.extent=-1
         self.base=None
 
     def choose(self,row,modifiers=Qt.KeyboardModifier.NoModifier,keyboard=False):
-        self.cancel_all()
         if not 0<=row<self.model().rowCount():return
         sel=self.selectionModel()
         index=self.model().index(row,0)
@@ -94,34 +91,11 @@ class ExplorerTree(Tree):
         count=self.model().rowCount()
         self.choose(max(0,min(count-1,row+delta if row>=0 else 0)),modifiers,True)
 
-    def cancel_all(self):
-        if self.pending_all:
-            self.pending_all=False
-            model=self.model()
-            model.goal=max(18,len(model.rows))
-            self.pane.stats()
-
-    def complete_all(self):
-        if self.pending_all and not self.model().has_more:
-            self.pending_all=False
-            self.selectAll()
-            self.pane.stats()
-
     def deselect(self):
         self.reset_selection()
         self.clearSelection()
 
     def selectAll(self):
-        model=self.model()
-        if model.mixed and model.has_more:
-            # Never let Copy or Delete act on just the first page of thumbnails.
-            self.pending_all=True
-            self.clearSelection()
-            model.want=None
-            model.goal=len(model.candidates)
-            model.collect.start(1)
-            self.pane.info.setText('SELECTING ALL…   /   ESC TO CANCEL')
-            return
         self.base=None
         self.anchor=self.extent=self.currentIndex().row()
         super().selectAll()
@@ -184,7 +158,6 @@ class ExplorerTree(Tree):
                 self.pane.owner.float_selection()
             event.accept()
             return
-        self.cancel_all()
         self.origin=point
         self.pointer=point
         self.pressed_row=idx.row()
@@ -243,7 +216,7 @@ class ExplorerTree(Tree):
 
     def scroll_drag(self):
         bar=self.verticalScrollBar()
-        delta=bar.singleStep() if not self.model().mixed else 28
+        delta=bar.singleStep()
         bar.setValue(bar.value()+(-delta if self.pointer.y()<20 else delta))
         self.sweep_to_pointer()
 

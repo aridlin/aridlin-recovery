@@ -17,12 +17,13 @@ from PyQt6 import sip
 from PyQt6.QtCore import (QDir, QEvent, QFile, QItemSelection, QItemSelectionModel, QSettings, QStandardPaths,
                           QThread, QUrl, Qt, pyqtSignal)
 from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QSplitter, QSizePolicy, QStackedWidget, QWidget, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QBoxLayout, QHBoxLayout, QSplitter, QSizePolicy, QStackedWidget, QWidget, QVBoxLayout
 
 import fields
 import operations
 from navigation import Tabs,History,address,artwork,symbol
 from folderart import platter
+from laptop import DockKey, compact_strip
 from repository import Repository
 from places import Places
 from commands import Commands
@@ -46,8 +47,8 @@ def short(parent, sequence, callback, local=False):
         binding.setContext(Qt.ShortcutContext.WidgetShortcut)
 
 
-def button(name, symbol, fn, shortcut='', primary=False):
-    key = Key(name.upper(), fn, symbol, mini=True, primary=primary)
+def button(name, symbol, fn, shortcut='', primary=False, control=Key):
+    key = control(name.upper(), fn, symbol, mini=True, primary=primary)
     key.setAccessibleName(name)
     key.setToolTip(name + ('   '+shortcut if shortcut else ''))
     key.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -71,6 +72,7 @@ def locations():
 
 class Browser(Pane):
     treeType = ExplorerTree
+    compact = False
 
     def make_model(self):
         self.tree.setUniformRowHeights(True)
@@ -82,8 +84,8 @@ class Browser(Pane):
     def __init__(self, owner, initial, number):
         super().__init__(owner, initial, number)
         self.tree.pane = self
+        self.tree.installEventFilter(self)
         self.model.modelAboutToBeReset.connect(self.tree.reset_selection)
-        self.model.updated.connect(self.tree.complete_all)
         self.path.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.tree.setDragEnabled(True)
         self.tree.setAcceptDrops(True)
@@ -112,7 +114,7 @@ class Browser(Pane):
         self.strip.setToolTip('Folder history    Alt+Down    /    Middle-click for Mixed    Ctrl+M')
         self.history=History(self)
         self.tabs=Tabs(self)
-        tabrow=QHBoxLayout()
+        self.tabrow=tabrow=QHBoxLayout()
         tabrow.addWidget(self.tabs,1)
         self.git=button('Git','git',lambda:self.git_open(),'Ctrl+G')
         self.git.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
@@ -175,6 +177,11 @@ class Browser(Pane):
         return True
 
     def eventFilter(self,obj,event):
+        if obj is getattr(self,'tree',None) and event.type()==QEvent.Type.Resize and hasattr(self,'rail'):
+            self.columns()
+        if obj is getattr(self,'strip',None) and self.compact and event.type()==QEvent.Type.Paint:
+            compact_strip(self)
+            return True
         if obj is getattr(self,'path',None) and address(self,obj,event):return True
         if obj is getattr(self,'strip',None) and event.type() in (QEvent.Type.DragEnter,QEvent.Type.DragMove,QEvent.Type.Drop):
             from navigation import destination
@@ -184,7 +191,7 @@ class Browser(Pane):
                 if event.type()==QEvent.Type.Drop:self.go(folder)
                 return True
         if obj is getattr(self,'strip',None) and event.type() in (QEvent.Type.MouseButtonPress,QEvent.Type.MouseMove):
-            disk = obj.width()>=315 and event.position().x() >= obj.width()-115
+            disk = (self.compact and event.position().x()>=38) or (obj.width()>=315 and event.position().x() >= obj.width()-115)
             obj.setCursor(Qt.CursorShape.PointingHandCursor if disk else Qt.CursorShape.ArrowCursor)
             if disk and event.type()==QEvent.Type.MouseButtonPress and event.button() in (Qt.MouseButton.LeftButton,Qt.MouseButton.MiddleButton):
                 if self.history.isVisible():
@@ -248,17 +255,41 @@ class Browser(Pane):
         if hasattr(self,'rail') and not self.rail.isHidden() and (event.oldSize().width()<900)!=(self.width()<900):
             self.tree.doItemsLayout()
 
+    def set_compact(self,enabled):
+        if self.compact==enabled:return
+        self.compact=enabled
+        self.layout().setSpacing(4 if enabled else 6)
+        self.tabrow.setSpacing(4 if enabled else 6)
+        if enabled:
+            self.layout().removeWidget(self.strip)
+            self.tabrow.insertWidget(0,self.strip)
+            self.strip.setFixedSize(98,38)
+            self.git.setFixedWidth(38)
+            self.git.setText('')
+        else:
+            self.tabrow.removeWidget(self.strip)
+            self.layout().insertWidget(0,self.strip)
+            self.strip.setMinimumWidth(0)
+            self.strip.setMaximumWidth(16777215)
+            self.strip.setFixedHeight(68)
+            self.git.setFixedWidth(84)
+            self.git.setText('GIT')
+        self.tree.header().setStyleSheet('QHeaderView::section{padding:3px 6px}' if enabled else '')
+        self.tree.doItemsLayout()
+        self.columns()
+
     def columns(self):
-        mixed = hasattr(self,'rail') and not self.rail.isHidden()
-        self.tree.setColumnHidden(1, mixed or self.width() < 350)
-        self.tree.setColumnWidth(1,111)
-        self.tree.setColumnHidden(2, mixed or self.width() < 760)
-        self.tree.setColumnWidth(2,86)
-        self.tree.setColumnHidden(3, mixed or self.width() < 580)
-        self.tree.setColumnWidth(3,136)
-        self.capacity.setVisible(self.width() >= 360)
-        self.info.setVisible(self.width() >= 285 and self.height() >= 296)
-        self.strip.setVisible(self.height() >= 280)
+        if not hasattr(self,'capacity'):return
+        mixed=hasattr(self,'rail') and not self.rail.isHidden()
+        width=self.tree.width() if mixed else self.width()
+        for col,threshold,extent in ((1,350,94 if self.compact else 111),(2,760,86),
+                                     (3,555 if self.compact else 580,148 if self.compact else 136)):
+            self.tree.setColumnHidden(col,width<threshold)
+            self.tree.setColumnWidth(col,extent)
+        self.capacity.setVisible(self.width()>=360)
+        self.info.setVisible(self.width()>=285 and (self.compact or self.height()>=296))
+        self.strip.setVisible(self.compact or self.height()>=280)
+
 
 
 class Worker(QThread):
@@ -305,6 +336,7 @@ class Explorer(PressWindow):
         self.mode = self.settings.value('layout', 'Auto')
         self.panes = []
         self.mixed = False
+        self.focused = self.laptop = False
         self.active = self.job = self.shelf = self.partner = None
         self.setMinimumSize(568, 432)
         self.editor = None
@@ -329,24 +361,28 @@ class Explorer(PressWindow):
         self.caption = label('LOCAL', 12, leaf)
         self.footer.addWidget(self.caption)
         self.tools = []
-        toolbar = QHBoxLayout()
+        self.toolbar = toolbar = QHBoxLayout()
         toolbar.setSpacing(6)
         for name, kind, fn, sequence in [
             ('Places','folder',self.places_menu,'Ctrl+P'),
-            ('Pin','plus',self.pin,'Ctrl+D'),
-            ('Filter','settings',self.find,'Ctrl+F'),
+            ('Pin','pin',self.pin,'Ctrl+D'),
+            ('Filter','search',self.find,'Ctrl+F'),
             ('Terminal' if WINDOWS else 'Ghostty','terminal',self.terminal,'Ctrl+Alt+T'),
             ('Float','open',self.float_selection,''),
-            ('Split','copy',self.detach,'Ctrl+Shift+S'),
+            ('Split','both',self.detach,'Ctrl+Shift+S'),
             ('Layout','settings',self.layout_menu,'Ctrl+Shift+L'),
-            ('Keys','terminal',self.commands,'Ctrl+K')]:
-            key = button(name, kind, fn, sequence, name=='Float')
+            ('Keys','keys',self.commands,'Ctrl+K')]:
+            key = button(name, kind, fn, sequence, name=='Float', DockKey)
             if name == 'Split':
                 self.split_button = key
             self.tools.append(key)
             toolbar.addWidget(key)
             if sequence:
                 short(self, sequence, fn)
+        self.focus_key=button('Focus','win',self.toggle_focus,control=DockKey)
+        self.tools.append(self.focus_key)
+        toolbar.insertWidget(0,self.focus_key)
+        short(self,'Ctrl+\\',self.toggle_focus)
         browser.addLayout(toolbar)
         center = QHBoxLayout()
         center.setSpacing(14)
@@ -359,10 +395,10 @@ class Explorer(PressWindow):
         center.addWidget(self.split, 1)
         browser.addLayout(center, 1)
         self.bottom = []
-        row = QHBoxLayout()
+        self.actions_bar = row = QHBoxLayout()
         row.setSpacing(5)
         for sequence, name in [('Return','Open')] + self.actions[:8]:
-            key = button(name, self.glyphs[name], lambda n=name:self.invoke(n), sequence)
+            key = button(name, self.glyphs[name], lambda n=name:self.invoke(n), sequence,control=DockKey)
             self.bottom.append(key)
             row.addWidget(key)
         browser.addLayout(row)
@@ -390,7 +426,8 @@ class Explorer(PressWindow):
             ('Esc',self.stop),
             ('Ctrl+Shift+M',self.missing), ('Ctrl+Shift+V',self.compare)]:
             short(self, key, fn)
-        self.resize(1240 if len(self.panes)>1 else 760, 760)
+        area=self.screen().availableGeometry()
+        self.resize(min(1320 if len(self.panes)>1 else 760,area.width()),min(820,area.height()))
         self.adapt()
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         Explorer.windows.add(self)
@@ -408,28 +445,71 @@ class Explorer(PressWindow):
             self.adapt()
 
     def adapt(self):
-        width = self.width()
-        spacious = self.mode == 'Big screen' or (self.mode == 'Auto' and width >= 1220)
-        spacious = spacious and width >= (1040 if len(self.panes)>1 else 830) and self.height() >= 600
+        width,height = self.width(),self.height()
+        spacious = self.mode=='Big screen' or (self.mode=='Auto' and width>=1220 and height>=790)
+        spacious = spacious and width >= (1040 if len(self.panes)>1 else 830) and height>=600
+        self.compactFrame = self.laptop = not spacious
         self.sidebar.setVisible(spacious)
-        self.hud.setText(('BIG SCREEN' if spacious else 'LAPTOP') if width >= 690 else '')
-        self.caption.setText('MIXED' if self.mixed else 'DUAL PANE' if len(self.panes)>1 else 'SINGLE PANE')
-        for keys, cutoff in [(self.tools, 925), (self.bottom, 984)]:
+        self.hud.setText(('BIG SCREEN' if spacious else 'LAPTOP') if width>=690 else '')
+        self._align()
+        if self.laptop:
+            # Leave the window controls in their title bar hit region.
+            inset = self.shell.contentsMargins().left()
+            self.shell.setContentsMargins(22,8,22,10)
+            self.head.setContentsMargins(63,0,inset-22,0)
+        # The two PressWindow spacers clear the frame rules above and below the body.
+        self.shell.itemAt(1).spacerItem().changeSize(0,15 if self.laptop else 40)
+        self.shell.itemAt(3).spacerItem().changeSize(0,17 if self.laptop else 42)
+        self.shell.invalidate()
+        direction=QBoxLayout.Direction
+        self.browser.layout().setDirection(direction.LeftToRight if self.laptop else direction.TopToBottom)
+        self.browser.layout().setSpacing(7 if self.laptop else 10)
+        pair=len(self.panes)==2
+        focused=self.laptop and pair and (self.focused or width<890)
+        self.caption.setText('MIXED' if self.mixed else
+                             'PANE '+self.active.strip.number if focused else
+                             'DUAL PANE' if pair else 'SINGLE PANE')
+        self.focus_key.setVisible(self.laptop and pair)
+        self.focus_key.setEnabled(not self.job)
+        self.focus_key.setText('SWITCH' if width<890 else 'BOTH' if focused or self.mixed else 'FOCUS')
+        self.focus_key.setToolTip('Switch pane    F6' if width<890 else 'Focus one pane or show both    Ctrl+\\')
+        self.focus_key.setAccessibleName(self.focus_key.text().title())
+        self.focus_key.iconName='both' if self.focus_key.text()=='BOTH' else 'focus'
+        self.split_button.setAccessibleName('Join' if self.partner else 'Split' if pair else 'Dual')
+        self.split_button.setToolTip(self.split_button.accessibleName()+'   Ctrl+Shift+S')
+        for layout,keys in ((self.toolbar,self.tools),(self.actions_bar,self.bottom)):
+            layout.setDirection(direction.TopToBottom if self.laptop else direction.LeftToRight)
+            layout.setSpacing(4 if self.laptop else 6)
             for key in keys:
-                key.setText(key.accessibleName().upper() if width >= cutoff else '')
-        split = self.split_button
-        name = 'Join' if self.partner else 'Split' if len(self.panes)==2 else 'Dual'
-        split.setAccessibleName(name)
-        split.setToolTip(name+'   Ctrl+Shift+S')
-        split.setText(name.upper() if width >= 925 else '')
+                key.setText(key.accessibleName().upper())
+                key.dock(self.laptop,68 if width>=980 and height>=570 else 42)
+        self.split.setHandleWidth(7 if self.laptop else 12)
         for pane in self.panes:
-            pane.strip.setFixedHeight(68 if spacious else 57)
+            pane.set_compact(self.laptop)
+            pane.setVisible(pane is self.active or not (focused or self.mixed))
+
+    def toggle_focus(self):
+        if self.job or not self.laptop or len(self.panes)!=2:return
+        if self.width()<890:
+            return self.switch()
+        if self.mixed:
+            self.toggle_mixed()
+            self.focused=False
+        else:
+            self.focused=not self.focused
+        self.adapt()
+        self.active.tree.setFocus()
 
     def focus_number(self, index):
-        if self.mixed and len(self.panes)==2 and self.active is not self.panes[index]:
-            self.toggle_mixed()
+        if self.job:return
         if len(self.panes)==2:
-            self.panes[index].tree.setFocus()
+            target=self.panes[index]
+            if self.mixed and target is not self.active:
+                self.toggle_mixed()
+            if target.isHidden():
+                self.activate(target)
+                self.adapt()
+            target.tree.setFocus()
         elif self.partner and self.active.strip.number!=f'{index+1:02}':
             self.switch()
         else:
@@ -504,9 +584,6 @@ class Explorer(PressWindow):
         if self.job:
             return
         self.mixed = not self.mixed
-        for pane in self.panes:
-            if pane is not self.active:
-                pane.setVisible(not self.mixed)
         self.active.rail.mode(self.mixed)
         self.active.tree.setFocus()
         self.adapt()
@@ -517,7 +594,7 @@ class Explorer(PressWindow):
         if not self.mixed:
             self.toggle_mixed()
         self.active.model.cycle_media()
-        self.active.focus_results()
+        self.active.tree.setFocus()
         self.active.stats()
 
     def direct(self, move):
@@ -536,7 +613,7 @@ class Explorer(PressWindow):
             self.partner.activateWindow()
             self.partner.active.tree.setFocus()
         else:
-            self.panes[-1 if self.active is self.panes[0] else 0].tree.setFocus()
+            self.focus_number(1 if self.active is self.panes[0] and len(self.panes)>1 else 0)
 
     def git_view(self):
         self.active.repository()
@@ -754,6 +831,7 @@ class Explorer(PressWindow):
 
     def set_layout(self, mode):
         self.mode = mode
+        self.focused = False
         self.settings.setValue('layout',mode)
         self.adapt()
         if mode=='Big screen' and self.sidebar.isHidden():

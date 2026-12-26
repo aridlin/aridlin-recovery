@@ -120,15 +120,6 @@ class Directory(QAbstractTableModel):
         self.media = 0
         self.all = self.rows = []
         self.mixed = False
-        self.candidates = []
-        self.cursor = self.goal = 0
-        self.sizes = {}
-        self.waiting = set()
-        self.want = None
-        self.previous_name = None
-        self.collect = QTimer(self)
-        self.collect.setSingleShot(True)
-        self.collect.timeout.connect(self.more)
         self.icons = icon('file'), icon('folder')
         self.images = Thumbnails.shared()
         self.images.ready.connect(self.icon_ready)
@@ -142,8 +133,6 @@ class Directory(QAbstractTableModel):
         self.watcher.directoryChanged.connect(lambda _: self.timer.start(60))
 
     def icon_ready(self,key):
-        if self.mixed and key in self.waiting and not self.collect.isActive():
-            self.collect.start(16)
         if key[0].suffix.lower()=='.exe' and key[0].parent==self.folder:
             self.pane.tree.viewport().update()
 
@@ -156,8 +145,6 @@ class Directory(QAbstractTableModel):
             if self.watcher.directories():
                 self.watcher.removePaths(self.watcher.directories())
             self.folder = folder
-            self.sizes.clear()
-            self.previous_name = None
             self.media = 0
             self.reset_rows([],False)
             self.column, self.descending = (3,True) if by_date(folder) else (0,False)
@@ -190,74 +177,11 @@ class Directory(QAbstractTableModel):
         if self.token is not token:
             return
         self.token = None
-        if self.sizes:
-            self.sizes={r:self.sizes[r] for r in rows if r in self.sizes}
         self.reset_rows(rows,True)
         if error:
             self.pane.owner.note(error)
         self.pane.stats()
         self.updated.emit()
-
-    def set_mixed(self,show):
-        view=self.pane.tree
-        if show and view.currentIndex().isValid():
-            self.previous_name=self.fileName(view.currentIndex())
-        self.mixed=show
-        self.media=0
-        self.reset_rows(self.all,True)
-        self.updated.emit()
-
-    @property
-    def has_more(self):
-        return self.cursor<len(self.candidates)
-
-    def more(self):
-        # Resolve a short run in display order. Never enumerate codecs for a
-        # whole drive on entry, or publish a row before a real bitmap exists.
-        if not self.mixed or not self.has_more or len(self.rows)>=self.goal:
-            return
-        batch=[]
-        self.waiting.clear()
-        end=min(len(self.candidates),self.cursor+10)
-        blocked=False
-        for row in self.candidates[self.cursor:end]:
-            if len(self.rows)+len(batch)>=self.goal:
-                break
-            if row not in self.sizes:
-                key=(self.folder/row.name,row.modified,row.size,480)
-                result=self.images.request(key)
-                if result is None:
-                    self.waiting.add(key)
-                    blocked=True
-                else:
-                    img=result[0]
-                    self.sizes[row]=img.size() if not img.isNull() else None
-            if not blocked:
-                self.cursor+=1
-                if self.sizes[row]:
-                    batch.append(row)
-        if batch:
-            first=len(self.rows)
-            self.beginInsertRows(QModelIndex(),first,first+len(batch)-1)
-            self.rows.extend(batch)
-            self.endInsertRows()
-            if self.want is not None:
-                for i,row in enumerate(batch,first):
-                    if row.name==self.want:
-                        self.pane.tree.setCurrentIndex(self.index(i,0))
-                        self.want=None
-                        break
-            if first==0 and self.want is None and not self.pane.tree.pending_all and not self.pane.tree.currentIndex().isValid():
-                self.pane.tree.setCurrentIndex(self.index(0,0))
-        if self.has_more and len(self.rows)<self.goal:
-            self.collect.start(120 if self.waiting else 1)
-        if batch or not self.has_more:
-            self.updated.emit()
-
-    def extend(self):
-        if self.mixed and self.has_more and self.goal<=len(self.rows)+5:
-            self.goal+=18
-            self.collect.start(1)
 
     def reset_rows(self,rows,preserve):
         view = self.pane.tree
@@ -267,30 +191,12 @@ class Directory(QAbstractTableModel):
             keep = {self.fileName(i) for i in view.selectionModel().selectedRows()}
             if view.currentIndex().isValid():
                 current = self.fileName(view.currentIndex())
-        if self.mixed and preserve and self.rows:
-            self.previous_name=current
-        if not self.mixed and preserve and self.previous_name:
-            if current is None:
-                current=self.previous_name
-                keep.add(current)
-            self.previous_name=None
-        self.collect.stop()
-        self.waiting.clear()
-        self.candidates=[]
-        self.cursor=0
         scroll = view.verticalScrollBar().value()
         self.beginResetModel()
         self.all = rows
         self.rows = [r for r in rows if self.query in r.name.casefold()] if self.query else rows
-        if self.mixed:
-            extensions=(PREVIEW_TYPES,MOVIE,IMAGE)[self.media]
-            self.candidates=[r for r in self.rows if not r.folder and r.suffix in extensions]
-            self.rows=[]
-            self.goal=18
-            self.want=current if current and any(r.name==current for r in self.candidates[:18]) else None
-            self.collect.start(0)
         self.endResetModel()
-        if not self.mixed and (keep or current):
+        if keep or current:
             from PyQt6.QtCore import QItemSelection, QItemSelectionModel
             flags = QItemSelectionModel.SelectionFlag
             selection = QItemSelection()
@@ -300,14 +206,13 @@ class Directory(QAbstractTableModel):
                 if row.name in keep:
                     selection.select(self.index(n,0),self.index(n,3))
             view.selectionModel().select(selection,flags.ClearAndSelect)
-        if preserve and not self.mixed:
+        if preserve:
             view.verticalScrollBar().setValue(scroll)
             if view.currentIndex().isValid():
                 view.scrollTo(view.currentIndex())
 
     def cycle_media(self):
         self.media=(self.media+1)%3
-        self.reset_rows(self.all,False)
         self.updated.emit()
 
     def filter(self,text):

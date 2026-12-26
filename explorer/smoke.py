@@ -33,7 +33,7 @@ try:
             win.toggle_mixed()
             app.processEvents()
             assert win.active.rail.isVisible()
-            assert not win.active.model.rows
+            assert [r.name for r in win.active.model.rows]==[item.name]
             win.grab().save(str(out/'mixed.png'))
             win.toggle_mixed()
             previews=[]
