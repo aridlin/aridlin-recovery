@@ -78,7 +78,7 @@ F9 launches Ghostty at the active path if installed on PATH. Windows falls back 
 
 ## Updates
 
-Open **Layout → Updates** on desktop or **Workspace → Updates** on Android to check now or disable automatic updates. At startup, packaged apps check GitHub at most once a day for stable `files-vX.Y.Z` releases. Builds through 0.3.4 use the original Recovery feed. New builds use the Files repository. Both feeds ignore prereleases and verify the download size and SHA-256 against GitHub release metadata.
+Open **Layout → Updates** on desktop or **Workspace → Updates** on Android to check now or disable automatic updates. At startup, packaged apps check GitHub at most once a day for stable `files-vX.Y.Z` releases. Builds through 0.3.4 use the original Recovery feed. Version 0.3.5 is available from both repositories so existing installations can switch over. From 0.3.5 onward, Files checks the standalone Files repository. Both feeds ignore prereleases and verify the download size and SHA-256 against GitHub release metadata.
 
 On desktop, extract Files in a writable location. New versions are unpacked under `.updates` in the original installation. Reopen the original launcher to activate a staged update. To return to the original build, close Files and move `.updates/current` aside, then disable automatic updates. Source checkouts only check on request.
 
