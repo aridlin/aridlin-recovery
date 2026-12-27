@@ -31,7 +31,8 @@ Press **Ctrl+K** or **F1** and type a word or shortcut. Use the arrow keys to se
 | Ctrl+B · Ctrl+Shift+B · Ctrl+Alt+B | Toggle selection in basket · float basket · clear basket |
 | Ctrl+Shift+D · Ctrl+C · Esc | Float selection · copy from shelf · restore |
 | Ctrl+Shift+S · Ctrl+Shift+L | Split or rejoin windows · layout and monitors |
-| Ctrl+T · Ctrl+W · Ctrl+Shift+T | New tab · close tab or last window · reopen tab |
+| Ctrl+T · Ctrl+W · Ctrl+Shift+T | New tab · close active tab · reopen tab |
+| Ctrl+W on the last tab · Alt+F4 | Leave Mixed view or keep the last tab open · close window |
 | Ctrl+Tab · Ctrl+Shift+Tab | Next or previous tab in this pane |
 | Alt+Down · Ctrl+Alt+N | Folder history · new window |
 | Alt+Enter · Ctrl+G | File details · Git inspection |

@@ -264,6 +264,58 @@ class TestFiles(unittest.TestCase):
         self.assertEqual(p.cwd,self.left)
         self.assertTrue(self.b.exists())
 
+    def test_ctrl_w_keeps_last_tab(self):
+        w,p,q=self.win,self.p,self.q
+        w.set_layout('Laptop')
+        w.resize(1280,660)
+        QTest.qWait(70)
+        q.tabs.open(self.left)
+        key(K.Key_1,M.ControlModifier)
+        key(K.Key_W,M.ControlModifier)
+        self.assertIn(w,Explorer.windows)
+        self.assertEqual((p.tabs.count(),q.tabs.count()),(1,2))
+        self.assertEqual(p.selected(),[self.a])
+        QTest.mouseClick(p.strip,Mouse.MiddleButton,pos=QPoint(p.strip.width()-30,18))
+        self.assertTrue(w.mixed)
+        key(K.Key_W,M.ControlModifier)
+        self.assertFalse(w.mixed)
+        self.assertTrue(q.isVisible())
+        self.assertEqual(p.selected(),[self.a])
+        w.resize(800,500)
+        QTest.qWait(60)
+        key(K.Key_F6)
+        self.assertTrue(p.isHidden())
+        key(K.Key_W,M.ControlModifier)
+        key(K.Key_W,M.ControlModifier)
+        self.assertEqual(q.tabs.count(),1)
+        self.assertTrue(w.isVisible())
+        self.assertEqual(q.cwd,self.right)
+        key(K.Key_T,M.ControlModifier|M.ShiftModifier)
+        self.assertEqual(q.cwd,self.left)
+
+    def test_ctrl_w_restores_mixed_tab(self):
+        w,p=self.win,self.p
+        w.set_layout('Laptop')
+        key(K.Key_M,M.ControlModifier)
+        key(K.Key_T,M.ControlModifier)
+        self.assertFalse(w.mixed)
+        key(K.Key_W,M.ControlModifier)
+        self.assertTrue(w.mixed)
+        self.assertEqual(p.tabs.count(),1)
+        key(K.Key_W,M.ControlModifier)
+        self.assertFalse(w.mixed)
+        self.assertTrue(w.isVisible())
+        w.detach()
+        peer=w.partner
+        peer.activateWindow()
+        QTest.qWait(80)
+        QTest.keyClick(peer.active.tree,K.Key_W,M.ControlModifier)
+        QTest.qWait(50)
+        self.assertIs(w.partner,peer)
+        self.assertTrue(peer.isVisible())
+        peer.close()
+        self.assertIsNone(w.partner)
+
     def test_laptop_workspace(self):
         w=self.win
         w.set_layout('Laptop')

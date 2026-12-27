@@ -35,7 +35,11 @@ try:
             assert win.active.rail.isVisible()
             assert [r.name for r in win.active.model.rows]==[item.name]
             win.grab().save(str(out/'mixed.png'))
-            win.toggle_mixed()
+            win.close_tab()
+            app.processEvents()
+            assert not win.mixed and win.isVisible()
+            win.close_tab()
+            assert win.isVisible() and win.active.selected()==[item]
             previews=[]
             def preview():
                 dialog=app.activeModalWidget()
