@@ -2,7 +2,7 @@
 
 Boot a PC from USB, check a drive, copy files and carry the results back into Windows. Aridlin Recovery pairs a live Arch Linux desktop with two FAT32 volumes that Windows can read.
 
-[Downloads](https://github.com/aridlin/aridlin-recovery/releases/latest) · [Watch the tour](https://github.com/aridlin/aridlin-recovery/releases/latest/download/Aridlin-Recovery-Tour.mp4) · [Dither Press UI kit](dither-press/) · [Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
+[Downloads](https://github.com/aridlin/aridlin-recovery/releases/latest) · [Watch the tour](https://github.com/aridlin/aridlin-recovery/releases/latest/download/Aridlin-Recovery-Tour.mp4) · [Dither Press UI kit](https://github.com/aridlin/dither-press) · [Build the ISO](BUILD.md) · [Windows companion](windows/README.txt) · [Offline installer catalog](windows/apps/packages.json)
 
 ![Aridlin Recovery running in a UEFI virtual machine](docs/desktop.png)
 
@@ -10,9 +10,9 @@ The native Qt console runs in Hyprland. The Earth rotates using locally stored c
 
 ## Standalone file explorer
 
-[Download Aridlin Files 0.3.4 for Linux, Windows and Android](https://github.com/aridlin/aridlin-recovery/releases/tag/files-v0.3.4)
+[Download Aridlin Files for Linux, Windows and Android](https://github.com/aridlin/aridlin-files/releases/latest)
 
-[Aridlin Files](explorer/) brings the integrated file panes to Linux and Windows, with a single-pane Android app. Press **Ctrl+K** for commands, **F6** to switch panes and **Ctrl+Shift+S** to detach or rejoin a window.
+[Aridlin Files](https://github.com/aridlin/aridlin-files) brings the integrated file panes to Linux and Windows, with a single-pane Android app. Press **Ctrl+K** for commands, **F6** to switch panes and **Ctrl+Shift+S** to detach or rejoin a window.
 
 ## Desktop diagnostics on Windows and Linux
 

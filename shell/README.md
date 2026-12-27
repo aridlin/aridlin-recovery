@@ -25,4 +25,4 @@ The live image provides Zsh, zsh-autosuggestions, zsh-syntax-highlighting, Power
 
 Open **Shell** or press **Ctrl+Alt+T** from the console or Files. The active file pane determines the working directory. Hyprland uses its dwindle layout. Use **Super+Return** for another shell, **Super+arrows** to focus a neighboring tile and **Super+J** to rotate the split. **Super+Space** toggles floating. Basic graphics uses Openbox and pairs the shell with a maximized console or file window. Close the shell to restore the previous view.
 
-The [Ghostty configuration](../overlay/home/live/.config/ghostty/) includes the cursor-responsive frame and warp. The [Dither Press kit](../dither-press/) has a standalone copy. The live user has ordinary permissions. The shell does not elevate commands automatically.
+The [Ghostty configuration](../overlay/home/live/.config/ghostty/) includes the cursor-responsive frame and warp. The [Dither Press kit](https://github.com/aridlin/dither-press) has a standalone copy. The live user has ordinary permissions. The shell does not elevate commands automatically.

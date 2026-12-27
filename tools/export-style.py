@@ -1,32 +1,31 @@
-"""Synchronize the standalone PyQt6 component kit with the recovery desktop."""
+"""Compare or export Recovery's shared components to a Dither Press checkout."""
+import argparse
 from pathlib import Path
 import shutil
-import sys
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('checkout', type=Path, help='Root of the aridlin/dither-press clone')
+parser.add_argument('--check', action='store_true', help='Report differences without writing')
+args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-folder = repo/'dither-press'
-sources = [repo/'live'/name for name in (
-    'instruments.py','pressdialog.py','pressmenu.py','platters.py','volumes.py',
-    'press.lua','checkview.py','statusviews.py','results.py','fields.py','dumbass.py',
-)]
-sources.append(repo/'desktop'/'titlebar.py')
-for src in sources + sorted((repo/'art').glob('*')):
-    if not src.is_file() or src.suffix not in ('.py','.lua','.ttf','.txt','.png','.svg'):
-        continue
-    dest = (folder/'art' if src.parent.name=='art' else folder)/src.name
-    if '--check' in sys.argv:
-        if not dest.is_file() or dest.read_bytes()!=src.read_bytes():
-            raise SystemExit(f'Stale component {dest.name}. Run python3 tools/export-style.py')
-    else:
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(src,dest)
+folder = args.checkout.resolve() / 'dither-press'
+if not (folder / 'gallery.py').is_file():
+    parser.error('Expected a Dither Press checkout containing dither-press/gallery.py')
 
-for name in ['config.ghostty','press-warp.glsl']:
-    src = repo/'overlay/home/live/.config/ghostty'/name
-    dest = folder/'ghostty'/name
-    if '--check' in sys.argv:
-        if not dest.is_file() or dest.read_bytes()!=src.read_bytes():
-            raise SystemExit(f'Stale terminal asset {name}. Run python3 tools/export-style.py')
+sources = [repo / 'live' / name for name in (
+    'instruments.py', 'pressdialog.py', 'pressmenu.py', 'platters.py', 'volumes.py',
+    'press.lua', 'checkview.py', 'statusviews.py', 'results.py', 'fields.py', 'dumbass.py',
+)]
+sources += [repo / 'desktop/titlebar.py', repo / 'dither-press/Press.cs']
+pairs = [(src, folder / src.name) for src in sources]
+pairs += [(src, folder / 'art' / src.name) for src in sorted((repo / 'art').iterdir())
+          if src.is_file() and src.suffix in ('.ttf', '.txt', '.png', '.svg')]
+pairs += [(repo / 'overlay/home/live/.config/ghostty' / name, folder / 'ghostty' / name)
+          for name in ('config.ghostty', 'press-warp.glsl')]
+for src, dest in pairs:
+    if args.check:
+        if not dest.is_file() or dest.read_bytes() != src.read_bytes():
+            raise SystemExit(f'Shared component differs: {dest}')
     else:
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(src,dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)

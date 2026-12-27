@@ -68,8 +68,9 @@ bash burner/windows/build.sh
 bash burner/windows/test.sh "$work/Aridlin-Recovery-x86_64.iso"
 python3 -m unittest discover -s burner/linux
 python3 -m unittest discover -s tests
-python3 tools/export-style.py --check
 ```
+
+The [Dither Press kit](https://github.com/aridlin/dither-press) has its own checkout and tests. To compare the shared controls with a local clone, run `python3 tools/export-style.py /path/to/dither-press --check`. Omit `--check` to copy Recovery’s shared components into that clone.
 
 ## Optional local programs
 
