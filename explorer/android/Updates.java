@@ -12,7 +12,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
 final class Updates {
-    private static final String REPO="aridlin/aridlin-recovery";
+    private static final String REPO="aridlin/aridlin-files";
     private static final String NAME="Aridlin-Files-Android.apk";
     private static final AtomicBoolean running=new AtomicBoolean();
     static final Uri URI=Uri.parse("content://"+Shared.AUTHORITY+"/updates/"+NAME);

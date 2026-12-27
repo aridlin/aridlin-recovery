@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.png binary
+*.ttf binary
+art/*-OFL.txt -text -whitespace
+explorer/Aridlin-Files text eol=lf

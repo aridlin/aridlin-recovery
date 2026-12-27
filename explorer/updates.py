@@ -17,7 +17,7 @@ import zipfile
 
 VERSION = '0.3.4'
 ROOT = Path(__file__).resolve().parents[1]
-REPO = 'aridlin/aridlin-recovery'
+REPO = 'aridlin/aridlin-files'
 FEED = f'https://api.github.com/repos/{REPO}/releases?per_page=100'
 WINDOWS = sys.platform=='win32'
 RUNTIME = 'runtime/pythonw.exe' if WINDOWS else 'runtime/bin/python3.12'

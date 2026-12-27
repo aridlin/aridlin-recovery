@@ -17,11 +17,10 @@ def assemble(runtime_dir, out):
     payload = [root/'explorer'/n for n in ('app.py','laptop.py','updates.py','embedded.py','embedded.lua','operations.py','shelf.py','commands.py','preview.py','media.py','directory.py','navigation.py','places.py','repository.py','folderart.py')]
     payload += [root/'live'/(n+'.py') for n in (
         'files','fileops','fileview','instruments','dumbass','platters','volumes','fields','pressdialog','pressmenu')]
-    payload += [root/'live/press.lua',root/'dither-press/components.py',root/'desktop/titlebar.py']
+    payload += [root/'live/press.lua',root/'dither-press/components.py',root/'dither-press/titlebar.py']
     payload += [p for p in (root/'art').iterdir() if p.suffix in ('.png','.svg','.txt','.ttf')]
     files = {f'{name}/{p.relative_to(root).as_posix()}':p for p in payload}
-    files[f'{name}/dither-press/titlebar.py'] = files.pop(f'{name}/desktop/titlebar.py')
-    files[f'{name}/README.md'] = root/'explorer/README.md'
+    files[f'{name}/README.md'] = root/'README.md'
     msgpack = distribution('msgpack')
     for file in msgpack.files:
         if file.parts[0]=='msgpack' and file.suffix=='.py':

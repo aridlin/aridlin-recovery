@@ -1,5 +1,7 @@
 # Aridlin Files
 
+[Download for Linux, Windows and Android](https://github.com/aridlin/aridlin-files/releases/latest) · [Dither Press](https://github.com/aridlin/dither-press) · [Aridlin Recovery](https://github.com/aridlin/aridlin-recovery)
+
 Standalone Dither Press file manager for Linux, Windows and Android. Extract the whole desktop archive. Start `Aridlin-Files` on Linux or `Aridlin-Files.exe` on Windows. The desktop launchers accept one or two folder paths.
 
 ## Desktop keys
@@ -76,7 +78,7 @@ F9 launches Ghostty at the active path if installed on PATH. Windows falls back 
 
 ## Updates
 
-Open **Layout → Updates** on desktop or **Workspace → Updates** on Android to check now or disable automatic updates. At startup, packaged apps check GitHub at most once a day for stable `files-vX.Y.Z` releases. They ignore recovery images and prereleases and verify the download size and SHA-256 against GitHub release metadata.
+Open **Layout → Updates** on desktop or **Workspace → Updates** on Android to check now or disable automatic updates. At startup, packaged apps check GitHub at most once a day for stable `files-vX.Y.Z` releases. Builds through 0.3.4 use the original Recovery feed. New builds use the Files repository. Both feeds ignore prereleases and verify the download size and SHA-256 against GitHub release metadata.
 
 On desktop, extract Files in a writable location. New versions are unpacked under `.updates` in the original installation. Reopen the original launcher to activate a staged update. To return to the original build, close Files and move `.updates/current` aside, then disable automatic updates. Source checkouts only check on request.
 
@@ -96,7 +98,7 @@ Open a source or text file, or select **Edit text** / **F4**. Tap the mode indic
 
 The editor includes line numbers, code colouring, automatic indentation, a scrollable punctuation row, find and replace, and **Ctrl+S**. It accepts UTF-8 and BOM-marked UTF-16 text up to 1 MiB. It checks the source again before saving and verifies the result. Shared-storage saves use a sibling temporary file and atomic replacement. Other providers control their own write semantics.
 
-The APK contains [modified native word motions](android/native/motions.c) from [Neovim 0.11.5](https://github.com/neovim/neovim/blob/v0.11.5/src/nvim/textobject.c) with the [upstream license](android/native/NEOVIM-LICENSE.txt). The port walks the Android UTF-16 buffer, with simplified character classes and no folds. Android implements modes, operators, editing and undo. There is no Termux dependency, Lua runtime or plugin host.
+The APK contains [modified native word motions](explorer/android/native/motions.c) from [Neovim 0.11.5](https://github.com/neovim/neovim/blob/v0.11.5/src/nvim/textobject.c) with the [upstream license](explorer/android/native/NEOVIM-LICENSE.txt). The port walks the Android UTF-16 buffer, with simplified character classes and no folds. Android implements modes, operators, editing and undo. There is no Termux dependency, Lua runtime or plugin host.
 
 ## Build and test
 
@@ -107,9 +109,9 @@ python3 explorer/app.py
 python3 -B explorer/test_app.py
 ```
 
-For the desktop plugin tests and packaging, set `ARID_EDITOR_PLUGINS` to a directory containing the `mini.ai`, `mini.pairs` and `flash.nvim` Git checkouts at the revisions in [plugins.lock](../editor/plugins.lock). The default is `~/.local/share/nvim/lazy`. The package builder reads the pinned Lua sources and licenses from Git.
+For the desktop plugin tests and packaging, set `ARID_EDITOR_PLUGINS` to a directory containing the `mini.ai`, `mini.pairs` and `flash.nvim` Git checkouts at the revisions in [plugins.lock](editor/plugins.lock). The default is `~/.local/share/nvim/lazy`. The package builder reads the pinned Lua sources and licenses from Git.
 
-For portable desktop builds, use MinGW-w64 C and C++ compilers and a directory containing both trusted archives produced by [desktop/package.sh](../desktop/package.sh). Only their runtime and license directories are reused. For Android use a Linux JDK 17+ with JNI headers, Clang, LLD, llvm-readelf, the Android 35 platform, SDK build-tools 35.0.0, and zip. Set JNI_INCLUDE to the JDK include folder if javac comes from a runtime without headers. Set ANDROID_SDK_ROOT and optionally ANDROID_USER_HOME for the local debug key.
+For portable desktop builds, use MinGW-w64 C and C++ compilers and a directory containing both trusted archives produced by [Aridlin Recovery’s desktop packager](https://github.com/aridlin/aridlin-recovery/blob/v0.5.0/desktop/package.sh). The [0.5.0 desktop archives](https://github.com/aridlin/aridlin-recovery/releases/tag/v0.5.0) are compatible. Use `Aridlin-Desktop-Linux-x86_64.tar.gz` and `Aridlin-Desktop-Windows-x64.zip` and verify their checksums. Only their runtime and license directories are reused. For Android use a Linux JDK 17+ with JNI headers, Clang, LLD, llvm-readelf, the Android 35 platform, SDK build-tools 35.0.0, and zip. Set JNI_INCLUDE to the JDK include folder if javac comes from a runtime without headers. Set ANDROID_SDK_ROOT and optionally ANDROID_USER_HOME for the local debug key.
 
 ```sh
 python3 explorer/package.py /path/to/desktop-archives /path/to/output
