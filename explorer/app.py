@@ -419,13 +419,14 @@ class Explorer(PressWindow):
             ('Alt+Up',lambda:self.active.go(self.active.cwd.parent)),
             ('Alt+Left',lambda:self.active.back()), ('Ctrl+H',self.toggle_hidden),
             ('Ctrl+T',lambda:self.active.tabs.open()), ('Ctrl+Shift+T',lambda:self.active.tabs.reopen()),
-            ('Ctrl+Alt+N',self.new_window), ('Ctrl+W',self.close_tab),
+            ('Ctrl+Alt+N',self.new_window),
             ('Alt+Down',lambda:self.active.history.toggle()), ('Ctrl+G',self.git_view),('Alt+Return',self.properties), ('F9',self.terminal),
             ('Ctrl+B',self.toggle_basket), ('Ctrl+Shift+B',self.float_basket),
             ('Ctrl+Alt+B',self.clear_basket),
             ('Esc',self.stop),
             ('Ctrl+Shift+M',self.missing), ('Ctrl+Shift+V',self.compare)]:
             short(self, key, fn)
+        QShortcut(QKeySequence('Ctrl+W'),self,activated=self.close_tab).setAutoRepeat(False)
         area=self.screen().availableGeometry()
         self.resize(min(1320 if len(self.panes)>1 else 760,area.width()),min(820,area.height()))
         self.adapt()
@@ -624,9 +625,13 @@ class Explorer(PressWindow):
         else:self.note('No Git working tree in this folder.')
 
     def close_tab(self):
+        if self.job or self.editor:
+            return
         bar=self.active.tabs
-        if bar.count()==1:self.close()
-        else:bar.close_tab(bar.currentIndex())
+        if bar.count()>1:
+            bar.close_tab(bar.currentIndex())
+        elif self.mixed:
+            self.toggle_mixed()
 
     def new_window(self):
         Explorer([self.active.cwd]).show()
